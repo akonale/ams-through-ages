@@ -35,6 +35,7 @@ Every push to `main` is tested, built and published to GitHub Pages
 | `src/sound/instruments.ts` | The four voices, from low harp (old) to glass bells (new) |
 | `src/sound/sound.ts` | Plays the song along with the clock, and mutes it |
 | `src/map/ground-colors.ts` | Repaints the street map to match the page |
+| `src/map/drift.ts` | Turns the camera slowly while time plays |
 | `src/map/selection.ts` | Finds and highlights a tapped building |
 | `src/ui/` | Timeline, play and mute buttons, tap card, About panel with the credits |
 
