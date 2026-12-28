@@ -7,12 +7,14 @@ import {
 import type { BuildingCollection } from '../data/buildings';
 import { hash01, riseStartProgress, type RiseTiming } from '../time/rise';
 import { eraColor, UNKNOWN_OPACITY } from './eras';
-import { buildMesh, STRIDE, type Shapes } from './shapes';
+import { buildMesh, STRIDE, type Mesh, type Shapes } from './shapes';
 
 /** The same earth as pipeline/shapes.py. */
 export const EARTH_CIRCUMFERENCE = 2 * Math.PI * 6378137;
 /** Facts per building sit in a small image, this many buildings to a row. */
 const ROW = 64;
+/** East, north and up. From the south-west, like the sun in the street view. */
+const SUN = [-0.55, -0.48, 0.68] as const;
 /** What one drawing round of the buildings makes. */
 const PASS = { faces: 0, shadows: 1, ink: 2 };
 /** Before the start of the playback: always stands. */
@@ -41,8 +43,7 @@ const VERTEX = /* glsl */ `#version 300 es
   out vec2 spot;
   flat out vec3 windows;
 
-  // From the south-west, like the sun in the street view.
-  const vec3 SUN = vec3(-0.55, -0.48, 0.68);
+  const vec3 SUN = vec3(${SUN.join(', ')});
 
   // The same curve as riseAtProgress() in src/time/rise.ts.
   float riseAt(float start) {
@@ -297,6 +298,8 @@ export function createShapesLayer(
     gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
     gl.bufferData(gl.ARRAY_BUFFER, mesh.vertices, gl.STATIC_DRAW);
     const faces = connect(mesh.indices);
+    const lit = sunlit(mesh);
+    const shadows = connect(lit);
     let ink: WebGLVertexArrayObject | null = null;
     let inkCount = 0;
     drawInk = (edges) => {
@@ -351,16 +354,18 @@ export function createShapesLayer(
       const distance = map.getContainer().clientHeight / 2 / Math.tan(fov / 2);
       gl.uniform1f(at.sharpness, distance * pixelsPerMetre(map.getZoom(), shapes.origin[1]));
 
-      // Shadows lie on the ground, below everything. Taking the darkest of two
+      // Shadows lie on the ground, behind the bridges drawn before. Taking the darkest of two
       // colours keeps them even where they overlap.
       gl.uniform1i(at.pass, PASS.shadows);
       gl.disable(gl.CULL_FACE);
-      gl.disable(gl.DEPTH_TEST);
+      gl.depthMask(false);
       gl.enable(gl.BLEND);
       gl.blendEquation(gl.MIN);
-      gl.drawElements(gl.TRIANGLES, mesh.solidCount, gl.UNSIGNED_INT, 0);
+      gl.bindVertexArray(shadows);
+      gl.drawElements(gl.TRIANGLES, lit.length, gl.UNSIGNED_INT, 0);
+      gl.bindVertexArray(faces);
       gl.blendEquation(gl.FUNC_ADD);
-      gl.enable(gl.DEPTH_TEST);
+      gl.depthMask(true);
 
       gl.uniform1i(at.pass, PASS.faces);
       // North is up here and down on the web map, so fronts turn the other way.
@@ -392,6 +397,15 @@ export function createShapesLayer(
       gl.bindVertexArray(null);
     };
   }
+}
+
+/** The solid faces that catch the sun. Together they cast the whole shadow. */
+export function sunlit({ vertices, indices, solidCount }: Mesh): Uint32Array {
+  const normals = new Int8Array(vertices);
+  return indices.subarray(0, solidCount).filter((_, i, all) => {
+    const at = all[i - (i % 3)]! * STRIDE + 8;
+    return SUN[0] * normals[at]! + SUN[1] * normals[at + 1]! + SUN[2] * normals[at + 2]! > 0;
+  });
 }
 
 function pixelsPerMetre(zoom: number, latitude: number): number {
