@@ -1,11 +1,12 @@
 import type { BuildingProps } from '../data/buildings';
+import { landmarkOf } from '../data/landmarks';
 
 /** The official BAG uses (gebruiksdoelen) in plain English. */
 const USES: Record<string, string> = {
   woonfunctie: 'homes',
   winkelfunctie: 'shop',
   kantoorfunctie: 'office',
-  bijeenkomstfunctie: 'meeting place, such as a café or church',
+  bijeenkomstfunctie: 'public venue',
   industriefunctie: 'workshop or storage',
   logiesfunctie: 'hotel or other lodging',
   onderwijsfunctie: 'school',
@@ -20,10 +21,26 @@ export interface Description {
   size: string;
   use: string;
   note: string;
+  /** Page that confirms the story of a landmark. */
+  source?: string;
 }
 
 export function describeBuilding(building: BuildingProps): Description {
   const { year, height, heightEstimated, floors } = building;
+
+  const landmark = landmarkOf(building.id);
+  if (landmark) {
+    const built = [year === null ? 'Year unknown' : `Built in ${year}`];
+    // The measured height is that of the main roof, which says little about a tower.
+    if (landmark.height) built.push(`${landmark.height} m tall`);
+    return {
+      title: landmark.name,
+      size: built.join(', '),
+      use: landmark.fact,
+      note: landmark.yearNote ?? '',
+      source: landmark.source,
+    };
+  }
 
   const size = [heightEstimated ? 'Height not measured' : `${Math.round(height)} m tall`];
   if (floors) size.push(`${floors} ${floors === 1 ? 'floor' : 'floors'}`);

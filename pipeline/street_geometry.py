@@ -23,6 +23,8 @@ FRONT = 2
 
 ROOF = 0xFFFF
 """Facade number of a surface that is not a wall."""
+CROWN = 0x10000
+"""The same for the crown on a tower, which only the map draws."""
 
 # Pieces of one wall may bend this much and still count as the same facade.
 SAME_DIRECTION = math.cos(math.radians(6))

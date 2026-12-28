@@ -18,6 +18,7 @@ export interface Shapes {
   /**
    * All corner counts, then all triangle counts, then all kinds, then building numbers.
    * Kind 0 is a plain wall, 1 a roof, and 2 or more a wall with windows: facade number + 2.
+   * The highest number, 65535, is a crown on a tower.
    */
   surfaces: Uint16Array;
   /** Three corners per triangle, counted from the first corner of its surface. */
@@ -32,6 +33,7 @@ export interface Shapes {
 const FACADE_SIZE = 7;
 const FIRST_FACADE = 2;
 const ROOF = 1;
+const CROWN = 0xffff;
 
 interface Header extends Omit<Shapes, 'corners' | 'surfaces' | 'triangles' | 'facades'> {
   counts: { corners: number; surfaces: number; triangles: number; facades: number };
@@ -66,7 +68,7 @@ export const STRIDE = 20;
 
 export interface Mesh {
   /**
-   * Per corner: east, north, up (int16), building (uint16), normal (3 × int8), roof (int8),
+   * Per corner: east, north, up (int16), building (uint16), normal (3 × int8), roof (int8, below 0 on a crown),
    * then along the wall, wall width, height below the roof, rows of windows (int16, 0 without).
    */
   vertices: ArrayBuffer;
@@ -139,8 +141,8 @@ export function buildMesh(shapes: Shapes, isMist: (building: number) => boolean)
       bytes[byte] = Math.round(nx * scale);
       bytes[byte + 1] = Math.round(ny * scale);
       bytes[byte + 2] = Math.round(nz * scale);
-      bytes[byte + 3] = kind === ROOF ? 127 : 0;
-      if (kind < FIRST_FACADE) continue;
+      bytes[byte + 3] = kind === ROOF ? 127 : kind === CROWN ? -127 : 0;
+      if (kind < FIRST_FACADE || kind === CROWN) continue;
       shorts[short + 6] =
         ((corners[corner]! - facades[facade]!) * facades[facade + 2]! +
           (corners[cornerTotal + corner]! - facades[facade + 1]!) * facades[facade + 3]!) /
@@ -152,4 +154,45 @@ export function buildMesh(shapes: Shapes, isMist: (building: number) => boolean)
     firstCorner += cornerCount;
   }
   return { vertices, indices, solidCount };
+}
+
+/** The triangles of one building, as corners in metres east, north and up of the origin. */
+export function trianglesOf(shapes: Shapes, id: string): [number, number, number][][] {
+  const { corners, surfaces, triangles, stepAcross, stepUp } = shapes;
+  const building = shapes.ids.indexOf(id);
+  const cornerTotal = corners.length / 3;
+  const surfaceTotal = surfaces.length / 4;
+  const found: [number, number, number][][] = [];
+  let firstCorner = 0;
+  let nextTriangle = 0;
+  for (let s = 0; s < surfaceTotal; s++) {
+    const end = nextTriangle + surfaces[surfaceTotal + s]! * 3;
+    if (surfaces[3 * surfaceTotal + s] === building) {
+      for (let t = nextTriangle; t < end; t += 3) {
+        found.push(
+          [0, 1, 2].map((i) => {
+            const corner = firstCorner + triangles[t + i]!;
+            return [
+              corners[corner]! * stepAcross,
+              corners[cornerTotal + corner]! * stepAcross,
+              corners[2 * cornerTotal + corner]! * stepUp,
+            ];
+          }),
+        );
+      }
+    }
+    nextTriangle = end;
+    firstCorner += surfaces[s]!;
+  }
+  return found;
+}
+
+/** Middle of the highest metre of a building, in metres from the origin. */
+export function highestPoint(shapes: Shapes, id: string): [number, number, number] | null {
+  const points = trianglesOf(shapes, id).flat();
+  if (points.length === 0) return null;
+  const top = points.reduce((highest, [, , up]) => Math.max(highest, up), 0);
+  const high = points.filter(([, , up]) => up > top - 1);
+  const mean = (axis: 0 | 1) => high.reduce((sum, point) => sum + point[axis], 0) / high.length;
+  return [mean(0), mean(1), top];
 }

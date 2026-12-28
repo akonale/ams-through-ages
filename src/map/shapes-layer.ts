@@ -21,7 +21,7 @@ const VERTEX = /* glsl */ `#version 300 es
   precision highp sampler2D;
   layout(location = 0) in vec3 corner;
   layout(location = 1) in uint building;
-  layout(location = 2) in vec4 normal; // w is 1 on a roof
+  layout(location = 2) in vec4 normal; // w is 1 on a roof, -1 on a crown
   layout(location = 3) in vec4 wall; // along, width, height below the roof, rows of windows
   uniform mat4 matrix;
   uniform vec3 stepSize;
@@ -36,6 +36,9 @@ const VERTEX = /* glsl */ `#version 300 es
 
   // From the south-west, like the sun in the street view.
   const vec3 SUN = vec3(-0.55, -0.48, 0.68);
+
+  // Blue, as on the tower of the Westerkerk.
+  const vec3 CROWN = vec3(0.16, 0.42, 0.72);
 
   // The same curve as riseAtProgress() in src/time/rise.ts.
   float riseAt(float start) {
@@ -61,6 +64,7 @@ const VERTEX = /* glsl */ `#version 300 es
 
     int packed = int(fact.z);
     vec3 color = vec3((packed >> 16) & 255, (packed >> 8) & 255, packed & 255) / 255.0;
+    if (normal.w < -0.5) color = CROWN;
     if (index == selected) color = vec3(1.0);
     float light = 0.66 + 0.44 * max(0.0, dot(normalize(normal.xyz), SUN));
     tint = color * light * (index == selected ? 1.0 : fact.w);

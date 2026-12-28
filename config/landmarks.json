@@ -1,0 +1,54 @@
+[
+  {
+    "name": "Westerkerk",
+    "ids": ["0363100012174221"],
+    "height": 87,
+    "fact": "Its tower, finished a few years after the church, is the tallest church tower in Amsterdam. Rembrandt was buried here in 1669.",
+    "source": "https://en.wikipedia.org/wiki/Westerkerk",
+    "crown": { "from": 76, "to": 87 }
+  },
+  {
+    "name": "Noorderkerk",
+    "ids": ["0363100012177304"],
+    "fact": "Built between 1620 and 1623 for the ordinary people of the growing Jordaan, in the shape of a cross with four equal arms.",
+    "source": "https://en.wikipedia.org/wiki/Noorderkerk"
+  },
+  {
+    "name": "Anne Frank House",
+    "ids": ["0363100012169587"],
+    "fact": "Anne Frank, her family and four others hid in the back of this canal house for just over two years. It has been a museum since 1960.",
+    "source": "https://en.wikipedia.org/wiki/Anne_Frank_House"
+  },
+  {
+    "name": "Fatih Mosque",
+    "ids": ["0363100012167944"],
+    "year": 1929,
+    "yearNote": "The building register says 1886, but the church was built from 1927 to 1929.",
+    "fact": "Built as the Catholic church De Zaaier, later a carpet shop, and a mosque since 1981.",
+    "source": "https://www.amsterdamoudestad.nl/en/places-of-interest/fatih-mosque"
+  },
+  {
+    "name": "Karthuizerhof",
+    "ids": ["0363100012169487"],
+    "fact": "A courtyard with 100 rooms for widows, designed by the city architect Daniël Stalpaert.",
+    "source": "https://amsterdamoudestad.nl/en/places-of-interest/courtyards-jordaan"
+  },
+  {
+    "name": "De Drie Hendricken",
+    "ids": ["0363100012174180", "0363100012174178", "0363100012174179"],
+    "fact": "Three step-gabled houses in a row. Their stones show a townsman, a farmer and a sailor.",
+    "source": "https://en.wikipedia.org/wiki/De_Drie_Hendricken"
+  },
+  {
+    "name": "Sint-Andrieshofje",
+    "ids": ["0363100012169898"],
+    "fact": "One of the oldest courtyards in the city, founded in 1614 for poor Catholic women and finished in 1617.",
+    "source": "https://amsterdamoudestad.nl/en/places-of-interest/courtyards-jordaan"
+  },
+  {
+    "name": "Raepenhofje",
+    "ids": ["0363100012176792"],
+    "fact": "Founded by Pieter Adriaansz. Raep for widows and orphans. The stone above the gate shows a turnip, a pun on his name.",
+    "source": "https://amsterdamoudestad.nl/en/places-of-interest/courtyards-jordaan"
+  }
+]
