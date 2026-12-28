@@ -1,7 +1,16 @@
 import type { ExpressionSpecification, LayerSpecification, Map } from 'maplibre-gl';
 
-const ROAD_SOURCES = new Set(['transportation', 'transportation_name']);
-const FAINTEST = 0.15;
+const ROAD_SOURCES = new Set([
+  'transportation',
+  'transportation_name',
+  // The names of the canals.
+  'waterway',
+  'water_name',
+]);
+/** The plan of the streets is still the old one, so they show well from the start. */
+const WHEN_LAID_OUT = 0.45;
+/** Years it takes before the new streets are all there. */
+const LAYING_OUT = 13;
 /** Changing a layer costs time, so the fade moves in steps and glides between them. */
 const STEPS = 20;
 const GLIDE_MS = 600;
@@ -14,10 +23,12 @@ const OPACITY_PROPERTIES = {
 
 type Opacity = number | ExpressionSpecification;
 
-/** How visible today's roads are: faint in the first year, normal today. */
-export function roadVisibility(year: number, startYear: number, endYear: number): number {
-  const share = Math.min(1, Math.max(0, (year - startYear) / (endYear - startYear)));
-  return FAINTEST + (1 - FAINTEST) * (Math.round(share * STEPS) / STEPS);
+/** How visible today's roads are: absent before the streets were laid out, normal today. */
+export function roadVisibility(year: number, laidOut: number, endYear: number): number {
+  const share = (from: number, to: number) => Math.min(1, Math.max(0, (year - from) / (to - from)));
+  const there = WHEN_LAID_OUT * share(laidOut, laidOut + LAYING_OUT);
+  const visible = there + (1 - WHEN_LAID_OUT) * share(laidOut + LAYING_OUT, endYear);
+  return Math.round(visible * STEPS) / STEPS;
 }
 
 /**
@@ -37,7 +48,7 @@ export function scaleOpacity(opacity: unknown, factor: number): Opacity | null {
 /** Returns a function that fades today's roads as the year goes back. */
 export function createRoadFade(
   map: Map,
-  startYear: number,
+  laidOut: number,
   endYear: number,
   reducedMotion: boolean,
 ): (year: number) => void {
@@ -48,7 +59,7 @@ export function createRoadFade(
 
   let shown = 1;
   return (year) => {
-    const visibility = roadVisibility(year, startYear, endYear);
+    const visibility = roadVisibility(year, laidOut, endYear);
     if (visibility === shown) return;
     shown = visibility;
     for (const { id, property, original } of targets) {

@@ -21,6 +21,7 @@ CACHE = Path(__file__).parent / "cache"
 
 NEIGHBOURHOODS = "https://api.pdok.nl/cbs/wijken-en-buurten-2025/ogc/v1/collections/wijken/items"
 BAG = "https://api.pdok.nl/kadaster/bag/ogc/v2/collections/pand/items"
+BGT = "https://api.pdok.nl/lv/bgt/ogc/v1/collections"
 BAG3D = "https://api.3dbag.nl/collections/pand/items"
 BAG3D_PREFIX = "NL.IMBAG.Pand."
 
@@ -102,3 +103,9 @@ def fetch_shapes(bbox) -> dict[str, dict]:
                     if item["type"] == "Building":
                         shapes[key.removeprefix(BAG3D_PREFIX)] = item["attributes"]
     return shapes
+
+
+def fetch_current(collection: str, bbox) -> list[dict]:
+    """Today's features of one collection of the BGT, the national large-scale map."""
+    features = get_all_pages(_query(f"{BGT}/{collection}/items", bbox, f="json", limit=1000))
+    return [f for f in features if not f["properties"].get("eind_registratie")]

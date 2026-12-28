@@ -63,9 +63,11 @@ describe('rise tracker', () => {
 
 describe('road fade', () => {
   it('is faint in the first year and normal today', () => {
-    expect(roadVisibility(1600, 1600, 2026)).toBeCloseTo(0.15);
-    expect(roadVisibility(2026, 1600, 2026)).toBe(1);
-    expect(roadVisibility(2033, 1600, 2026)).toBe(1);
+    expect(roadVisibility(1600, 1612, 2026)).toBe(0);
+    expect(roadVisibility(1612, 1612, 2026)).toBe(0);
+    expect(roadVisibility(1625, 1612, 2026)).toBeCloseTo(0.45);
+    expect(roadVisibility(2026, 1612, 2026)).toBe(1);
+    expect(roadVisibility(2033, 1612, 2026)).toBe(1);
   });
 
   it('keeps zoom ramps intact', () => {

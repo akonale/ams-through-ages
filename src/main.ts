@@ -2,20 +2,24 @@ import '@fontsource-variable/gabarito';
 import './style.css';
 import {
   BUILDINGS_URL,
+  CANALS_URL,
   CLOCK_END,
   END_YEAR,
   GROUND_STYLE_URL,
   PLACE,
   PLAY_SECONDS,
   RISE_SECONDS,
+  WALL_URL,
 } from './config';
 import { loadBuildings } from './data/buildings';
+import { loadOldCity } from './data/canals';
 import { createArea } from './map/area';
 import { addBuildings } from './map/buildings-layer';
 import { createMap } from './map/create-map';
 import { connectDrift } from './map/drift';
 import { createRoadFade } from './map/fade-roads';
 import { loadGround } from './map/ground';
+import { addOldCity } from './map/old-city';
 import { addVeil } from './map/veil';
 import { writeScore } from './sound/score';
 import { Sound } from './sound/sound';
@@ -32,9 +36,10 @@ async function start(): Promise<void> {
   document.title = `${PLACE.name} through time`;
   document.getElementById('place')!.textContent = `${PLACE.name}, ${PLACE.city}`;
 
-  const [buildings, ground] = await Promise.all([
+  const [buildings, ground, oldCity] = await Promise.all([
     loadBuildings(BUILDINGS_URL, END_YEAR),
     loadGround(GROUND_STYLE_URL),
+    loadOldCity(CANALS_URL, WALL_URL),
   ]);
   connectAbout(buildings.sample === true);
   if (buildings.sample) showNotice('Test version: these buildings are made up');
@@ -42,7 +47,6 @@ async function start(): Promise<void> {
 
   const area = createArea(buildings);
   const map = await createMap(document.getElementById('map')!, ground.style, PLACE, area);
-  addVeil(map, area);
 
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const dated = buildings.features.flatMap(({ properties: { id, year } }) =>
@@ -55,8 +59,12 @@ async function start(): Promise<void> {
     startYear: PLACE.startYear,
     duration: reducedMotion ? 0 : RISE_SECONDS / PLAY_SECONDS,
   };
+  const showOldCity = oldCity
+    ? addOldCity(map, oldCity, area, { ...rising, laidOut: PLACE.laidOut })
+    : () => {};
+  addVeil(map, area);
   const showBuildings = addBuildings(map, buildings, rising);
-  const fadeRoads = createRoadFade(map, PLACE.startYear, END_YEAR, reducedMotion);
+  const fadeRoads = createRoadFade(map, PLACE.laidOut, END_YEAR, reducedMotion);
   const clock = new Clock({
     pacing,
     startYear: PLACE.startYear,
@@ -65,6 +73,7 @@ async function start(): Promise<void> {
   });
   clock.subscribe(({ year }) => {
     showBuildings(year);
+    showOldCity(year);
     fadeRoads(year);
   });
   connectControls(clock, {

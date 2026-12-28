@@ -1,0 +1,41 @@
+{
+  "sources": {
+    "demping": { "title": "T. Bakker, De drooglegging van Amsterdam", "url": "https://www.theobakker.net/pdf/drooglegging.pdf" },
+    "jordaan": { "title": "Jordaan (Amsterdam), Dutch Wikipedia", "url": "https://nl.m.wikipedia.org/wiki/Jordaan_(Amsterdam)" },
+    "kannegieter": { "title": "J.Z. Kannegieter on the building of the Jordaan, chapter 6", "url": "https://amsterdamhistorie.nl/jordaan/kannegieter/hoofdstuk6-2.html" },
+    "wall": { "title": "De Marnixstraat begon als stadswal, Ons Amsterdam", "url": "https://onsamsterdam.nl/artikelen/de-marnixstraat-begon-als-stadswal" },
+    "museum": { "title": "Grachtenmuseum, history of the canals", "url": "https://grachten.museum/en/history/" },
+    "lijnbaansgracht": { "title": "Lijnbaansgracht, Wikipedia", "url": "https://en.wikipedia.org/wiki/Lijnbaansgracht" },
+    "looiersgracht": { "title": "Looiersgracht, Wikipedia", "url": "https://en.wikipedia.org/wiki/Looiersgracht" },
+    "leidsegracht": { "title": "Leidsegracht, Wikipedia", "url": "https://en.wikipedia.org/wiki/Leidsegracht" },
+    "leliegracht": { "title": "Leliegracht, Wikipedia", "url": "https://en.wikipedia.org/wiki/Leliegracht" },
+    "brouwersgracht": { "title": "Brouwersgracht, Wikipedia", "url": "https://en.wikipedia.org/wiki/Brouwersgracht" },
+    "goudsbloemgracht": { "title": "Goudsbloemgracht, Wikipedia", "url": "https://en.wikipedia.org/wiki/Goudsbloemgracht" }
+  },
+  "today": [
+    { "name": "Brouwersgracht", "dug": 1594, "dugEstimated": true, "dugSource": "brouwersgracht" },
+    { "name": "Egelantiersgracht", "dug": 1612, "dugEstimated": true, "dugSource": "jordaan" },
+    { "name": "Bloemgracht", "dug": 1612, "dugEstimated": true, "dugSource": "jordaan" },
+    { "name": "Lauriergracht", "dug": 1612, "dugEstimated": true, "dugSource": "jordaan" },
+    { "name": "Looiersgracht", "dug": 1612, "dugEstimated": true, "dugSource": "looiersgracht" },
+    { "name": "Passeerdersgracht", "dug": 1612, "dugEstimated": true, "dugSource": "looiersgracht" },
+    { "name": "Lijnbaansgracht", "dug": 1612, "dugEstimated": true, "dugSource": "lijnbaansgracht" },
+    { "name": "Singelgracht", "dug": 1613, "dugEstimated": false, "dugSource": "wall" },
+    { "name": "Herengracht", "dug": 1613, "dugEstimated": false, "dugSource": "museum" },
+    { "name": "Leliegracht", "dug": 1613, "dugEstimated": true, "dugSource": "leliegracht" },
+    { "name": "Leidsegracht", "dug": 1615, "dugEstimated": true, "dugSource": "leidsegracht" },
+    { "name": "Prinsengracht", "dug": 1616, "dugEstimated": false, "dugSource": "kannegieter" },
+    { "name": "Doorvaart", "dug": 1865, "dugEstimated": true, "dugSource": "wall" },
+    { "name": "Keizersgracht", "dug": 1616, "dugEstimated": false, "dugSource": "kannegieter" }
+  ],
+  "filled": [
+    { "name": "Palmgracht", "street": "Palmgracht", "dug": 1612, "dugEstimated": true, "dugSource": "jordaan", "filled": 1895, "filledUntil": 1895, "filledSource": "demping" },
+    { "name": "Goudsbloemgracht", "street": "Willemsstraat", "dug": 1612, "dugEstimated": true, "dugSource": "goudsbloemgracht", "filled": 1857, "filledUntil": 1857, "filledSource": "demping", "ditch": true },
+    { "name": "Lindengracht", "street": "Lindengracht", "dug": 1612, "dugEstimated": true, "dugSource": "jordaan", "filled": 1895, "filledUntil": 1895, "filledSource": "demping" },
+    { "name": "Anjeliersgracht", "street": "Westerstraat", "dug": 1612, "dugEstimated": true, "dugSource": "jordaan", "filled": 1861, "filledUntil": 1861, "filledSource": "demping" },
+    { "name": "Rozengracht", "street": "Rozengracht", "dug": 1612, "dugEstimated": true, "dugSource": "jordaan", "filled": 1889, "filledUntil": 1895, "filledSource": "demping" },
+    { "name": "Elandsgracht", "street": "Elandsgracht", "dug": 1612, "dugEstimated": true, "dugSource": "jordaan", "filled": 1891, "filledUntil": 1891, "filledSource": "demping" }
+  ],
+  "moat": { "name": "Buitensingel", "canal": "Singelgracht", "dug": 1613, "filled": 1870, "width": 60, "source": "wall" },
+  "wall": { "name": "City wall", "street": "Marnixstraat", "built": 1613, "demolishedFrom": 1830, "demolished": 1865, "endsAt": "Leidsegracht", "width": 20, "height": 5, "source": "wall" }
+}
