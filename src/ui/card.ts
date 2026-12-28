@@ -1,4 +1,5 @@
 import type { Map } from 'maplibre-gl';
+import type { Addresses } from '../data/addresses';
 import type { BuildingCollection, BuildingProps } from '../data/buildings';
 import { eraColor } from '../map/eras';
 import { pickBuilding } from '../map/selection';
@@ -20,11 +21,23 @@ export function connectCard(
   highlight: (id: string | null) => void,
   /** Goes down to the street in front of a place. */
   visit: (lngLat: [number, number]) => void,
+  addresses: Promise<Addresses>,
 ): void {
   const card = find('card');
   const replay = find('card-replay');
   const byId = new globalThis.Map(data.features.map((f) => [f.properties.id, f]));
   let selected: BuildingProps | null = null;
+
+  let known: Addresses = {};
+  function showAddress(): void {
+    const address = (selected && known[selected.id]) ?? '';
+    find('card-address').textContent = address;
+    find('card-address').hidden = !address;
+  }
+  void addresses.then((loaded) => {
+    known = loaded;
+    showAddress();
+  });
 
   const startOf = ({ id, year }: BuildingProps) => (year === null ? -Infinity : riseStart(id, year));
   const isStanding = (id: string) => {
@@ -45,6 +58,7 @@ export function connectCard(
     selected = feature.properties;
     const text = describeBuilding(selected);
     find('card-title').textContent = text.title;
+    showAddress();
     find('card-size').textContent = text.size;
     find('card-use').textContent = text.use;
     find('card-note').textContent = text.note;
