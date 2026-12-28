@@ -95,6 +95,7 @@ async function start(): Promise<void> {
   clock.subscribe(showMap);
   const street = connectStreet(map, clock, {
     dataUrl: STREET_URL,
+    canals: oldCity?.canals ?? null,
     timing: rising,
     currentYear: END_YEAR,
     reducedMotion,

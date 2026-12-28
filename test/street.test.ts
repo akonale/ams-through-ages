@@ -1,6 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
+import type { CanalCollection } from '../src/data/canals';
+import { OldCanals } from '../src/street/old-canals';
 import place from '../config/place.json';
 import { FACADE_SIZE, GROUND, readCell } from '../src/street/cell';
 import { pavedAt, viewAlong, viewOf } from '../src/street/connect';
@@ -49,7 +51,7 @@ describe('street view data', () => {
     const houses = buildHouses(busy, timing)!;
     expect(houses.getAttribute('position').array.every(Number.isFinite)).toBe(true);
     expect(buildGround(busy).land.index!.count).toBeGreaterThan(0);
-    expect(buildEdges(busy)).not.toBeNull();
+    expect(buildEdges(busy, ['kerb'])).not.toBeNull();
   });
 });
 
@@ -98,5 +100,38 @@ describe('standing in the street', () => {
   it('starts as a meadow and gets paved', () => {
     expect(pavedAt(1600)).toBe(0);
     expect(pavedAt(1650)).toBe(1);
+  });
+});
+
+describe('canals that are streets today', () => {
+  const canals = JSON.parse(readFileSync('public/data/canals.geojson', 'utf8')) as CanalCollection;
+  const old = new OldCanals(canals, projection.toLocal, timing);
+  const map = new WalkMap(new Uint8Array(unzip('walk.bin')), index.walk);
+  map.isWater = (spot) => old.covers(spot);
+  const rozengracht = canals.features.find(({ properties }) => properties.id === 'Rozengracht-filled')!;
+  const [a, b] = rozengracht.properties.line!.map(projection.toLocal);
+  const middle: [number, number] = [(a![0] + b![0]) / 2, (a![1] + b![1]) / 2];
+  const go = (year: number) => old.show(timing.pacing.progressAt(year));
+
+  it('opens the Rozengracht between its two dates only', () => {
+    go(1600);
+    expect(old.covers(middle)).toBe(false);
+    go(1750);
+    expect(old.covers(middle)).toBe(true);
+    expect(old.nameAt(middle)).toBe('Rozengracht');
+    go(1950);
+    expect(old.covers(middle)).toBe(false);
+  });
+
+  it('leaves a quay to stand on along every filled-in canal', () => {
+    go(1750);
+    for (const { properties } of canals.features) {
+      if (properties.kind !== 'filled') continue;
+      const [from, to] = properties.line!.map(projection.toLocal);
+      const center: [number, number] = [(from![0] + to![0]) / 2, (from![1] + to![1]) / 2];
+      const quay = map.nearest(center)!;
+      expect(old.covers(quay)).toBe(false);
+      expect(Math.hypot(quay[0] - center[0], quay[1] - center[1])).toBeLessThan(12);
+    }
   });
 });

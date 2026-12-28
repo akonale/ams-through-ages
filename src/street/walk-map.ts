@@ -36,12 +36,20 @@ export function createProjection([lng0, lat0, a, b, c, d, e, f]: number[]) {
 
 /** Knows where a visitor can stand: public streets and bridges inside the neighbourhood. */
 export class WalkMap {
+  /** Says where a canal of long ago lies open now. */
+  isWater: (spot: Spot) => boolean = () => false;
+
   constructor(
     private readonly bits: Uint8Array,
     private readonly size: StreetIndex['walk'],
   ) {}
 
-  canStand([east, north]: Spot): boolean {
+  canStand(spot: Spot): boolean {
+    return this.isStreet(spot) && !this.isWater(spot);
+  }
+
+  /** Public ground today, whatever was there before. */
+  private isStreet([east, north]: Spot): boolean {
     const column = Math.floor(east / this.size.step);
     const row = Math.floor(north / this.size.step);
     if (column < 0 || row < 0 || column >= this.size.columns || row >= this.size.rows) return false;

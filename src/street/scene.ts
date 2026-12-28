@@ -24,6 +24,8 @@ import {
 import type { RiseTiming } from '../time/rise';
 import { fetchUnzipped } from '../data/unzip';
 import { readCell, type Cell, type StreetBuilding } from './cell';
+import { buildCanal, openToCanals, type CanalMesh } from './canal-meshes';
+import { isInside, type OldCanal, type OldCanals } from './old-canals';
 import { buildEdges, buildGround, buildHouses, LEVEL, startOf } from './geometry';
 import {
   createEdgeMaterial,
@@ -64,6 +66,7 @@ interface LoadedCell {
   houses: Mesh | null;
   water: Mesh | null;
   trees: Mesh[];
+  streetTrees: { canal: OldCanal; meshes: Mesh[] }[];
   cell: Cell;
 }
 
@@ -91,14 +94,19 @@ export class StreetScene {
     houseShadow: createHouseShadowMaterial(),
     ground: createGroundMaterial(),
     edge: createEdgeMaterial(),
+    /** Like the ground, these make way for canals that are streets today. */
+    street: createGroundMaterial(),
+    kerb: createEdgeMaterial(),
     water: createWaterMaterial(),
     leaf: createLeafMaterial(createTreeTexture()),
   };
   private readonly treeShapes = [11, 23, 42].map(createTreeGeometry);
   private readonly cells = new Map<string, LoadedCell | 'loading' | 'failed'>();
   private readonly available: Set<string>;
+  private readonly canals: CanalMesh[];
   private readonly raycaster = new Raycaster();
   private view: View = { spot: [0, 0], heading: 0, pitch: 0 };
+  private shownTime = false;
   private covered = 0;
   private quality = 0;
   private slowness = 0;
@@ -112,9 +120,14 @@ export class StreetScene {
     private readonly dataUrl: string,
     private readonly timing: RiseTiming,
     private readonly currentYear: number,
+    private readonly oldCanals: OldCanals,
   ) {
     this.available = new Set(index.cells.map((cell) => cell.join('-')));
-    this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new WebGLRenderer({ antialias: true,
+      // Marks where the ground opens for canals that are streets today.
+      stencil: true,
+      powerPreference: 'high-performance',
+    });
     this.renderer.toneMapping = NeutralToneMapping;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
@@ -144,6 +157,11 @@ export class StreetScene {
     sky.frustumCulled = false;
     sky.renderOrder = 1;
     this.scene.add(sky);
+
+    openToCanals(this.materials.street);
+    openToCanals(this.materials.kerb);
+    this.canals = oldCanals.canals.map((canal) => buildCanal(canal, this.materials));
+    for (const { group } of this.canals) this.scene.add(group);
 
     this.marker = new Mesh(
       new RingGeometry(0.34, 0.46, 40).rotateX(-Math.PI / 2),
@@ -176,9 +194,11 @@ export class StreetScene {
   }
 
   showTime(progress: number, paved: number): void {
-    if (shared.now.value === progress && shared.paved.value === paved) return;
+    if (this.shownTime && shared.now.value === progress && shared.paved.value === paved) return;
+    this.shownTime = true;
     shared.now.value = progress;
     shared.paved.value = paved;
+    this.canals.forEach(({ show }, i) => show(this.oldCanals.canals[i]!.at(progress)));
     for (const cell of this.loadedCells()) this.showTrees(cell);
     this.needsFrame = true;
     this.needsShadow = true;
@@ -308,7 +328,7 @@ export class StreetScene {
     const [column, row] = key.split('-').map(Number) as Spot;
     const group = new Group();
     group.position.set(column * this.index.cellSize, 0, -row * this.index.cellSize);
-    const { house, houseShadow, ground, edge, water, leaf } = this.materials;
+    const { house, houseShadow, street, edge, kerb, water, leaf } = this.materials;
 
     const houseGeometry = buildHouses(cell, this.timing);
     const houses = houseGeometry && new Mesh(houseGeometry, house);
@@ -318,32 +338,59 @@ export class StreetScene {
       group.add(houses);
     }
     const flat = buildGround(cell);
-    const land = new Mesh(flat.land, ground);
+    const land = new Mesh(flat.land, street);
     land.receiveShadow = true;
     group.add(land);
     const pool = flat.water && new Mesh(flat.water, water);
     if (pool) group.add(pool);
-    const edges = buildEdges(cell);
-    if (edges) {
-      const mesh = new Mesh(edges, edge);
+    for (const [geometry, material] of [
+      [buildEdges(cell, ['kerb']), kerb],
+      [buildEdges(cell, ['quay', 'rail']), edge],
+    ] as const) {
+      if (!geometry) continue;
+      const mesh = new Mesh(geometry, material);
       mesh.receiveShadow = true;
       group.add(mesh);
     }
-    const trees = plantTrees(cell.trees, this.treeShapes, leaf);
-    for (const mesh of trees) mesh.receiveShadow = true;
-    if (trees.length) group.add(...trees);
+    const plant = (canal: OldCanal | undefined) => {
+      const spots = this.treesIn(cell.trees, group, canal);
+      const meshes = plantTrees(spots, this.treeShapes, leaf);
+      for (const mesh of meshes) mesh.receiveShadow = true;
+      if (meshes.length) group.add(...meshes);
+      return meshes;
+    };
+    const trees = plant(undefined);
+    const streetTrees = this.oldCanals.canals
+      .filter(({ filled }) => filled)
+      .map((canal) => ({ canal, meshes: plant(canal) }))
+      .filter(({ meshes }) => meshes.length > 0);
     this.scene.add(group);
     group.updateMatrixWorld(true);
-    const loaded = { group, houses, water: pool, trees, cell };
+    const loaded = { group, houses, water: pool, trees, streetTrees, cell };
     this.showTrees(loaded);
     return loaded;
   }
 
+  /** The trees of a square that stand in one filled-in canal, or in none of them. */
+  private treesIn(spots: Int16Array, { position }: Group, canal?: OldCanal): Int16Array {
+    const found: number[] = [];
+    for (let i = 0; i < spots.length; i += 2) {
+      const spot: Spot = [position.x + spots[i]! / 100, -position.z + spots[i + 1]! / 100];
+      const home = this.oldCanals.canals.find((c) => c.filled && isInside(c, spot));
+      if (home === canal) found.push(spots[i]!, spots[i + 1]!);
+    }
+    return new Int16Array(found);
+  }
+
   /** Trees grow with the streets. Their shadows would not, so those wait. */
-  private showTrees({ trees }: LoadedCell): void {
-    for (const mesh of trees) {
+  private showTrees({ trees, streetTrees }: LoadedCell): void {
+    for (const mesh of [...trees, ...streetTrees.flatMap(({ meshes }) => meshes)]) {
       mesh.visible = shared.paved.value > 0.5;
       mesh.castShadow = shared.paved.value === 1;
+    }
+    // Today's trees in the middle of a filled-in canal wait until it is gone.
+    for (const { canal, meshes } of streetTrees) {
+      if (canal.at(shared.now.value) > 0) for (const mesh of meshes) mesh.visible = false;
     }
   }
 
@@ -374,7 +421,9 @@ export class StreetScene {
 
   private waterNear(): boolean {
     const [east, north] = this.view.spot;
-    return this.loadedCells().some(({ water, group }) => {
+    const old = this.canals.filter(({ group, water }) => group.visible && water);
+    return [...this.loadedCells(), ...old].some(({ water, group }) => {
+      if (water && !water.geometry.boundingSphere) water.geometry.computeBoundingSphere();
       const sphere = water?.geometry.boundingSphere;
       if (!sphere) return false;
       const dx = group.position.x + sphere.center.x - east;
@@ -400,7 +449,7 @@ export class StreetScene {
       .multiply(mirrorCamera.projectionMatrix)
       .multiply(mirrorCamera.matrixWorldInverse);
 
-    const pools = this.loadedCells().flatMap(({ water }) => water ?? []);
+    const pools = [...this.loadedCells(), ...this.canals].flatMap(({ water }) => water ?? []);
     const marked = this.marker.visible;
     for (const pool of pools) pool.visible = false;
     this.marker.visible = false;

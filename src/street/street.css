@@ -168,3 +168,14 @@ body:not([data-street]) #street-credits {
     transition: none;
   }
 }
+
+/* A building's details take the place of the events and the hint. */
+#stage:has(#street[data-shown] #street-tag:not([hidden])) #events,
+#street-foot:has(#street-tag:not([hidden])) #street-hint {
+  display: none !important;
+}
+
+/* The hint makes way for the events in the same corner. */
+#stage:has(#events:not([hidden])) #street-hint {
+  margin-bottom: 132px;
+}
