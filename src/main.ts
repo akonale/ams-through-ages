@@ -12,6 +12,7 @@ import {
 import { loadBuildings } from './data/buildings';
 import { addBuildings } from './map/buildings-layer';
 import { createMap } from './map/create-map';
+import { connectDrift } from './map/drift';
 import { loadGround } from './map/ground';
 import { writeScore } from './sound/score';
 import { Sound } from './sound/sound';
@@ -21,6 +22,7 @@ import { riseStart } from './time/rise';
 import { connectAbout } from './ui/about';
 import { connectCard } from './ui/card';
 import { connectControls, showNotice } from './ui/controls';
+import { connectImmersion } from './ui/immersion';
 import { connectMute, readMuted } from './ui/mute';
 
 async function start(): Promise<void> {
@@ -60,6 +62,8 @@ async function start(): Promise<void> {
     years,
     starts: dated.map(({ id, year }) => riseStart(id, year)),
   });
+  connectImmersion(map, clock);
+  if (!reducedMotion) connectDrift(map, clock);
   connectCard(map, buildings, clock, { startYear: PLACE.startYear, riseYears });
 
   const score = writeScore(buildings, {
