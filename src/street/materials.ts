@@ -389,6 +389,7 @@ export function createGroundMaterial(): MeshLambertMaterial {
           vec2 id;
           vec3 c;
           if (kind == 6) return meadow(p);
+          if (kind == 9) return srgb(184., 180., 168.) * wear;
           if (kind == 0) return mix(meadow(p), srgb(164., 146., 112.), 0.35 + 0.4 * noise(p * 0.6));
           if (kind == 2) return mix(meadow(p), srgb(128., 126., 124.) * wear * (0.92 + 0.16 * noise(p * 40.0)), paved);
           if (kind == 3) {

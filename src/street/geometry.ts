@@ -167,27 +167,51 @@ function flat({ position, kind, index }: Record<'position' | 'kind' | 'index', n
   return geometry;
 }
 
+const EDGE_SORTS = ['kerb', 'quay', 'rail'] as const;
 const EDGE_HEIGHTS = {
   kerb: [LEVEL.road, LEVEL.pavement],
   quay: [LEVEL.quayFoot, LEVEL.pavement],
   rail: [-0.55, LEVEL.rail],
 } as const;
 
-/** Upright strips: kerbs, quay walls and bridge railings. */
-export function buildEdges(cell: Cell): BufferGeometry | null {
-  const count = cell.lines.length / 4;
-  if (count === 0) return null;
+type EdgeSort = keyof typeof EDGE_HEIGHTS;
+
+/** Upright strips of the given sorts: kerbs, quay walls and bridge railings. */
+export function buildEdges(cell: Cell, sorts: EdgeSort[]): BufferGeometry | null {
+  let first = 0;
+  const parts: { sort: EdgeSort; lines: ArrayLike<number> }[] = [];
+  for (const sort of EDGE_SORTS) {
+    const end = first + cell.edges[sort] * 4;
+    if (sorts.includes(sort) && end > first) {
+      parts.push({ sort, lines: Array.from(cell.lines.subarray(first, end), (v) => v / 100) });
+    }
+    first = end;
+  }
+  return parts.length ? strips(parts) : null;
+}
+
+/** Quay walls around water, seen from the water. */
+export function quayStrip(rings: [number, number][][]): BufferGeometry {
+  const lines = rings.flatMap((ring) =>
+    ring.flatMap((corner, i) => [...corner, ...ring[(i + 1) % ring.length]!]),
+  );
+  return strips([{ sort: 'quay', lines }]);
+}
+
+/** One upright strip per line of x1, y1, x2, y2 in metres. */
+function strips(parts: { sort: EdgeSort; lines: ArrayLike<number> }[]): BufferGeometry {
+  const count = parts.reduce((sum, { lines }) => sum + lines.length / 4, 0);
   const position = new Float32Array(count * 12);
   const normal = new Float32Array(count * 12);
   const kind = new Float32Array(count * 4);
   const along = new Float32Array(count * 4);
   const index = new Uint32Array(count * 6);
   let line = 0;
-  (['kerb', 'quay', 'rail'] as const).forEach((sort, sortNumber) => {
+  for (const { sort, lines } of parts) {
+    const sortNumber = EDGE_SORTS.indexOf(sort);
     const [low, high] = EDGE_HEIGHTS[sort];
-    for (let n = 0; n < cell.edges[sort]; n++, line++) {
-      const [x1, y1, x2, y2] = cell.lines.subarray(line * 4, line * 4 + 4);
-      const [ax, az, bx, bz] = [x1! / 100, -y1! / 100, x2! / 100, -y2! / 100];
+    for (let n = 0; n < lines.length; n += 4, line++) {
+      const [ax, az, bx, bz] = [lines[n]!, -lines[n + 1]!, lines[n + 2]!, -lines[n + 3]!];
       const length = Math.hypot(bx - ax, bz - az) || 1;
       position.set([ax, low, az, bx, low, bz, bx, high, bz, ax, high, az], line * 12);
       const facing = [(bz - az) / length, 0, -(bx - ax) / length];
@@ -201,7 +225,7 @@ export function buildEdges(cell: Cell): BufferGeometry | null {
       const base = line * 4;
       index.set([base, base + 2, base + 1, base, base + 3, base + 2], line * 6);
     }
-  });
+  }
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(position, 3));
   geometry.setAttribute('normal', new BufferAttribute(normal, 3));

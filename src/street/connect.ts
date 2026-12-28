@@ -5,6 +5,8 @@ import { describeBuilding } from '../ui/describe';
 import { find } from '../ui/dom';
 import { connectWalking } from './walking';
 import { fetchUnzipped } from '../data/unzip';
+import type { CanalCollection } from '../data/canals';
+import { OldCanals } from './old-canals';
 import type { StreetBuilding } from './cell';
 import type { StreetScene, View } from './scene';
 import { createProjection, nearestRoad, WalkMap, type Spot, type StreetIndex } from './walk-map';
@@ -13,6 +15,8 @@ import './street.css';
 export interface StreetOptions {
   /** Folder with the street view data, ending in a slash. */
   dataUrl: string;
+  /** Canals with their years, or null to show today's in every year. */
+  canals: CanalCollection | null;
   timing: RiseTiming;
   currentYear: number;
   reducedMotion: boolean;
@@ -36,12 +40,13 @@ interface Loaded {
   scene: StreetScene;
   index: StreetIndex;
   walk: WalkMap;
+  oldCanals: OldCanals;
   projection: ReturnType<typeof createProjection>;
 }
 
 /** The view from the street: opens over the map and follows the same clock. */
 export function connectStreet(map: MapLibreMap, clock: Clock, options: StreetOptions): Street {
-  const { dataUrl, timing, currentYear, reducedMotion } = options;
+  const { dataUrl, canals, timing, currentYear, reducedMotion } = options;
   const section = find('street');
   const opener = find<HTMLButtonElement>('street-open');
   const name = find('street-name');
@@ -53,7 +58,7 @@ export function connectStreet(map: MapLibreMap, clock: Clock, options: StreetOpt
 
   // The 3D library is large, so it only loads for people who go down to the street.
   const load = () => {
-    loading ??= loadStreet(dataUrl, timing, currentYear).catch((error: unknown) => {
+    loading ??= loadStreet(dataUrl, canals, timing, currentYear).catch((error: unknown) => {
       loading = null;
       throw error;
     });
@@ -67,7 +72,9 @@ export function connectStreet(map: MapLibreMap, clock: Clock, options: StreetOpt
     busy = true;
     opener.dataset.busy = '';
     try {
-      const { scene, index, walk, projection } = await load();
+      const street = await load();
+      const { scene, index, walk, projection } = street;
+      showTime(street, clock.current.year);
       const center = map.getCenter();
       const view = target
         ? viewOf(projection.toLocal(target), index, walk)
@@ -80,7 +87,6 @@ export function connectStreet(map: MapLibreMap, clock: Clock, options: StreetOpt
         map.flyTo({ ...landing, duration: FLY_MS, essential: true });
         setTimeout(resolve, FLY_MS - 250);
       });
-      scene.showTime(timing.pacing.progressAt(clock.current.year), pavedAt(clock.current.year));
       scene.look(view);
       await Promise.all([scene.ready(view.spot), landed]);
 
@@ -91,10 +97,7 @@ export function connectStreet(map: MapLibreMap, clock: Clock, options: StreetOpt
       if (!section.contains(scene.canvas)) section.prepend(scene.canvas);
       walking ??= connectWalking(scene, walk, clock, {
         reducedMotion,
-        onMove: (spot) => {
-          const road = nearestRoad(index.roads, spot);
-          if (road && name.textContent !== road.name) name.textContent = road.name;
-        },
+        onMove: (spot) => showName(street, spot),
         onBuilding: showTag,
       });
       walking.start(view);
@@ -128,6 +131,17 @@ export function connectStreet(map: MapLibreMap, clock: Clock, options: StreetOpt
     }, FADE_MS);
   }
 
+  function showTime({ scene, oldCanals }: Loaded, year: number): void {
+    const progress = timing.pacing.progressAt(year);
+    oldCanals.show(progress);
+    scene.showTime(progress, pavedAt(year));
+  }
+
+  function showName({ index, oldCanals }: Loaded, spot: Spot): void {
+    const text = oldCanals.nameAt(spot) ?? nearestRoad(index.roads, spot)?.name;
+    if (text && name.textContent !== text) name.textContent = text;
+  }
+
   function showTag(building: StreetBuilding | null): void {
     tag.hidden = !building;
     if (!building) return;
@@ -158,14 +172,22 @@ export function connectStreet(map: MapLibreMap, clock: Clock, options: StreetOpt
   });
   clock.subscribe(({ year }) => {
     if (!open) return;
-    void load().then(({ scene }) => scene.showTime(timing.pacing.progressAt(year), pavedAt(year)));
+    void load().then((street) => {
+      showTime(street, year);
+      if (walking) showName(street, walking.spot());
+    });
   });
   opener.hidden = false;
 
   return { visit: (lngLat) => void enter(lngLat) };
 }
 
-async function loadStreet(dataUrl: string, timing: RiseTiming, currentYear: number): Promise<Loaded> {
+async function loadStreet(
+  dataUrl: string,
+  canals: CanalCollection | null,
+  timing: RiseTiming,
+  currentYear: number,
+): Promise<Loaded> {
   const [{ StreetScene }, index] = await Promise.all([
     import('./scene'),
     fetch(`${dataUrl}index.json`).then((response) => {
@@ -174,11 +196,16 @@ async function loadStreet(dataUrl: string, timing: RiseTiming, currentYear: numb
     }),
   ]);
   const bits = new Uint8Array(await fetchUnzipped(`${dataUrl}walk.bin`));
+  const projection = createProjection(index.toLocal);
+  const oldCanals = new OldCanals(canals, projection.toLocal, timing);
+  const walk = new WalkMap(bits, index.walk);
+  walk.isWater = (spot) => oldCanals.covers(spot);
   return {
     index,
-    scene: new StreetScene(index, dataUrl, timing, currentYear),
-    walk: new WalkMap(bits, index.walk),
-    projection: createProjection(index.toLocal),
+    scene: new StreetScene(index, dataUrl, timing, currentYear, oldCanals),
+    walk,
+    oldCanals,
+    projection,
   };
 }
 

@@ -134,8 +134,9 @@ reads them.
 | Streets, canals, bridges, tree positions and street names, as they are today | Size and shape of the trees |
 | Which walls stand free, face a street, or touch a neighbour | The meadow before 1612, when the Jordaan was laid out |
 
-Canals that were filled in later, such as the Rozengracht, are shown as today's
-street in every year. A phone that cannot keep up gets fewer pixels and no
+Canals that are streets today open up in their own years, from
+`public/data/canals.geojson` (`src/street/old-canals.ts`). They have no bridges,
+because no source was found, and the city wall is not in the street view. A phone that cannot keep up gets fewer pixels and no
 reflections, see `QUALITY` in `src/street/scene.ts`.
 
 ## Sound
