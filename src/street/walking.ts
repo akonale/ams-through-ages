@@ -12,6 +12,8 @@ export interface WalkingOptions {
 
 /** Metres per second. Tapping far away goes faster, so no walk takes long. */
 const STROLL = 3.2;
+/** Getting out of the way of a new canal has to be quick. */
+const STEP_ASIDE = 9;
 const LONGEST_WALK_SECONDS = 3.5;
 const TURN_PER_SECOND = 1.4;
 const TAP_PIXELS = 8;
@@ -116,6 +118,16 @@ export function connectWalking(
 
   function nextSpot(seconds: number): Spot {
     const { spot, heading } = view;
+    // A canal just opened here, so step back onto the quay.
+    if (!walk.canStand(spot)) {
+      goal = null;
+      const quay = walk.nearest(spot);
+      if (!quay) return spot;
+      const [east, north] = [quay[0] - spot[0], quay[1] - spot[1]];
+      const left = Math.hypot(east, north);
+      const share = reducedMotion ? 1 : Math.min(1, (STEP_ASIDE * seconds) / left);
+      return share === 1 ? quay : [spot[0] + east * share, spot[1] + north * share];
+    }
     const way = (held.has('on') ? 1 : 0) - (held.has('back') ? 1 : 0);
     if (way) {
       goal = null;
@@ -234,6 +246,7 @@ export function connectWalking(
       scene.render(performance.now(), !reducedMotion);
       requestAnimationFrame(step);
     },
+    spot: () => view.spot,
     stop(): View {
       active = false;
       held.clear();

@@ -15,14 +15,26 @@ export interface Shapes {
   tops: number[];
   /** All steps east, then all steps north, then all steps up. */
   corners: Int16Array;
-  /** All corner counts, then all triangle counts, then 1 for a roof, then building numbers. */
+  /**
+   * All corner counts, then all triangle counts, then all kinds, then building numbers.
+   * Kind 0 is a plain wall, 1 a roof, and 2 or more a wall with windows: facade number + 2.
+   */
   surfaces: Uint16Array;
   /** Three corners per triangle, counted from the first corner of its surface. */
   triangles: Uint16Array;
+  /**
+   * Per wall with windows: left end east and north, direction east and north × 30000,
+   * width in steps across, height below the roof in steps up, rows of windows.
+   */
+  facades: Int16Array;
 }
 
-interface Header extends Omit<Shapes, 'corners' | 'surfaces' | 'triangles'> {
-  counts: { corners: number; surfaces: number; triangles: number };
+const FACADE_SIZE = 7;
+const FIRST_FACADE = 2;
+const ROOF = 1;
+
+interface Header extends Omit<Shapes, 'corners' | 'surfaces' | 'triangles' | 'facades'> {
+  counts: { corners: number; surfaces: number; triangles: number; facades: number };
 }
 
 export function readShapes(buffer: ArrayBuffer): Shapes {
@@ -41,14 +53,22 @@ export function readShapes(buffer: ArrayBuffer): Shapes {
     surfaces.byteOffset + surfaces.byteLength,
     counts.triangles * 3,
   );
-  return { ...header, corners, surfaces, triangles };
+  const facades = new Int16Array(
+    buffer,
+    triangles.byteOffset + triangles.byteLength,
+    counts.facades * FACADE_SIZE,
+  );
+  return { ...header, corners, surfaces, triangles, facades };
 }
 
 /** Bytes per corner in `Mesh.vertices`. */
-export const STRIDE = 12;
+export const STRIDE = 20;
 
 export interface Mesh {
-  /** Per corner: east, north, up (int16), building (uint16), normal (3 × int8), roof (int8). */
+  /**
+   * Per corner: east, north, up (int16), building (uint16), normal (3 × int8), roof (int8),
+   * then along the wall, wall width, height below the roof, rows of windows (int16, 0 without).
+   */
   vertices: ArrayBuffer;
   /** Solid buildings first, then the ones that are drawn as mist. */
   indices: Uint32Array;
@@ -57,7 +77,7 @@ export interface Mesh {
 
 /** Turns the shapes into one mesh, so the whole neighbourhood takes a few draw calls. */
 export function buildMesh(shapes: Shapes, isMist: (building: number) => boolean): Mesh {
-  const { corners, surfaces, triangles, stepAcross, stepUp } = shapes;
+  const { corners, surfaces, triangles, facades, stepAcross, stepUp } = shapes;
   const cornerTotal = corners.length / 3;
   const surfaceTotal = surfaces.length / 4;
   const vertices = new ArrayBuffer(cornerTotal * STRIDE);
@@ -82,7 +102,8 @@ export function buildMesh(shapes: Shapes, isMist: (building: number) => boolean)
   for (let s = 0; s < surfaceTotal; s++) {
     const cornerCount = surfaces[s]!;
     const triangleCount = surfaces[surfaceTotal + s]!;
-    const roof = surfaces[2 * surfaceTotal + s]!;
+    const kind = surfaces[2 * surfaceTotal + s]!;
+    const facade = (kind - FIRST_FACADE) * FACADE_SIZE;
     const building = surfaces[3 * surfaceTotal + s]!;
     const mist = isMist(building);
 
@@ -118,7 +139,15 @@ export function buildMesh(shapes: Shapes, isMist: (building: number) => boolean)
       bytes[byte] = Math.round(nx * scale);
       bytes[byte + 1] = Math.round(ny * scale);
       bytes[byte + 2] = Math.round(nz * scale);
-      bytes[byte + 3] = roof * 127;
+      bytes[byte + 3] = kind === ROOF ? 127 : 0;
+      if (kind < FIRST_FACADE) continue;
+      shorts[short + 6] =
+        ((corners[corner]! - facades[facade]!) * facades[facade + 2]! +
+          (corners[cornerTotal + corner]! - facades[facade + 1]!) * facades[facade + 3]!) /
+        30000;
+      shorts[short + 7] = facades[facade + 4]!;
+      shorts[short + 8] = facades[facade + 5]!;
+      shorts[short + 9] = facades[facade + 6]!;
     }
     firstCorner += cornerCount;
   }

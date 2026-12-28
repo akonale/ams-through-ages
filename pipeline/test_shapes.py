@@ -5,8 +5,8 @@ import unittest
 import numpy as np
 from shapely.geometry import Polygon
 
-from shapes import block, pack_surface, to_local
-from street_geometry import ROOF, Surface, cross
+from shapes import block, find_windows, pack_surface, to_local, window_rows
+from street_geometry import BLANK, ROOF, Facade, Surface, cross
 
 
 class Shapes(unittest.TestCase):
@@ -36,6 +36,22 @@ class Shapes(unittest.TestCase):
         self.assertEqual(len(triangles), 2)
         self.assertEqual(points[:, 2].min(), 0)
         self.assertEqual(points[2].tolist(), [80, 0, 500])
+
+    def test_rows_of_windows_follow_the_floors_that_fit(self):
+        self.assertEqual(window_rows(12, 4), 4)
+        self.assertEqual(window_rows(6, 4), 2)
+        self.assertEqual(window_rows(9.3, None), 3)
+        self.assertEqual(window_rows(1, None), 1)
+
+    def test_only_free_walls_get_windows(self):
+        wall = np.array([[0, 0, 0], [8, 0, 0], [8, 0, 9], [0, 0, 9]], dtype=float)
+        south = Facade((1.0, 0.0), (0.0, -1.0), 0, 0, 8, [wall])
+        north = Facade((-1.0, 0.0), (0.0, 1.0), 6, -8, 0, [wall + [0, 6, 0]])
+        outlines = [Polygon([(0, 0), (8, 0), (8, 6), (0, 6)]), Polygon([(0, 6), (8, 6), (8, 12), (0, 12)])]
+        find_windows([(0, south), (0, north)], outlines)
+        self.assertNotEqual(south.kind, BLANK)
+        self.assertAlmostEqual(south.eaves, 9)
+        self.assertEqual(north.kind, BLANK)
 
 
 if __name__ == "__main__":
