@@ -21,6 +21,7 @@ import { loadAddresses } from './data/addresses';
 import { loadBuildings } from './data/buildings';
 import { loadOldCity } from './data/canals';
 import { EVENTS } from './data/events';
+import { LANDMARKS } from './data/landmarks';
 import { fetchUnzipped } from './data/unzip';
 import { createArea } from './map/area';
 import { addBuildings } from './map/buildings-layer';
@@ -28,6 +29,7 @@ import { createMap } from './map/create-map';
 import { connectDrift } from './map/drift';
 import { createRoadFade } from './map/fade-roads';
 import { loadGround } from './map/ground';
+import { addLandmarkNames } from './map/landmark-names';
 import { addOldCity } from './map/old-city';
 import { readShapes } from './map/shapes';
 import { keepSteady } from './map/steady';
@@ -85,6 +87,7 @@ async function start(): Promise<void> {
   if (oldCity) addWaterLines(map);
   addVeil(map, area);
   const view = addBuildings(map, buildings, rising, shapes);
+  const landmarks = addLandmarkNames(map, buildings, LANDMARKS, rising, shapes);
   const fadeRoads = createRoadFade(map, { ...PLACE, endYear: END_YEAR, reducedMotion });
   const clock = new Clock({
     pacing,
@@ -97,6 +100,7 @@ async function start(): Promise<void> {
   const showMap = () => {
     if (mapCovered) return;
     view.show(clock.current.year);
+    landmarks.show(clock.current.year);
     showOldCity(clock.current.year);
     fadeRoads(clock.current.year);
   };
@@ -130,7 +134,17 @@ async function start(): Promise<void> {
     [() => map.setPixelRatio(Math.max(1, map.getPixelRatio() * 0.65)), view.simplify],
     () => mapCovered,
   );
-  connectCard(map, buildings, clock, rising, view.select, street.visit, addresses);
+  const card = connectCard(
+    map,
+    buildings,
+    clock,
+    rising,
+    view.select,
+    street.visit,
+    shapes,
+    addresses,
+  );
+  landmarks.onTap(card.open);
 
   const score = writeScore(buildings, {
     pacing,

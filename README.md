@@ -24,6 +24,7 @@ Every push to `main` is tested, built and published to GitHub Pages
 |---|---|
 | `config/place.json` | The place: name, CBS neighbourhood code, bounding box, camera, first year. Change this to switch neighbourhood, then run the pipeline |
 | `config/events.json` | What happened in the city: year, headline, one sentence, and the page that confirms it. Belongs to the place |
+| `config/landmarks.json` | The landmarks: name, building ids, a fact, and the page that confirms it |
 | `src/config.ts` | Other settings: play time, rise time, addresses |
 | `public/data/buildings.geojson` | The buildings, in the format below |
 | `public/data/addresses.json` | Building id to address, for the tap card. Buildings without a registered address, such as sheds, are not in it |
@@ -43,6 +44,7 @@ Every push to `main` is tested, built and published to GitHub Pages
 | `src/map/shapes.ts` | Reads the real walls and roofs and turns them into one mesh |
 | `src/map/shapes-layer.ts` | Draws that mesh on the map with WebGL, rising by year |
 | `src/map/buildings-layer.ts` | Picks the real shapes, or plain blocks when they cannot load |
+| `src/map/landmark-names.ts` | The names above the roofs of the landmarks |
 | `src/map/selection.ts` | Finds a tapped building |
 | `src/street/connect.ts` | The street view: opening, closing, and where a visitor lands |
 | `src/street/scene.ts` | Draws the street with three.js. Loads only when someone goes down to the street |
@@ -98,6 +100,19 @@ plain blocks. Windows are made up: they are drawn on walls that stand free, in a
 many rows as the registered number of floors. The shapes are today's: a building keeps them from the year it
 rises, also if its roof was changed later. Its buildings must match
 `buildings.geojson`, and `npm test` checks that.
+
+## Landmarks
+
+`config/landmarks.json` lists them, the best known first: when names overlap on the
+screen, the first one stays. Never add one from memory: put the page that confirms
+the facts in `source`. After a change, run `build.py`, `shapes.py` and `street.py`.
+
+- Ids just outside the neighbourhood are kept, such as the Westerkerk.
+- `year` replaces the year in the register when a source shows it is wrong. Say why
+  in `yearNote`, which the card shows.
+- `crown` draws the crown on the tower of the Westerkerk, which 3DBAG misses. Its top
+  is the known height of 87 m. Its shape is drawn by eye. The rest of the tower is the
+  3DBAG shape. Church and tower rise together in 1631; the tower was finished later.
 
 ## Canals and the city wall
 

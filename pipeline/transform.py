@@ -43,8 +43,11 @@ def height_above_ground(shape: dict | None) -> float | None:
     return round(height, 2) if height >= LOWEST_REAL_HEIGHT else None
 
 
-def to_properties(bag: dict, shape: dict | None, current_year: int) -> dict:
-    year = clean_year(bag["bouwjaar"], current_year)
+def to_properties(
+    bag: dict, shape: dict | None, current_year: int, corrected: dict[str, int] | None = None
+) -> dict:
+    """`corrected` holds better years by id, see config/landmarks.json."""
+    year = clean_year((corrected or {}).get(bag["identificatie"], bag["bouwjaar"]), current_year)
     height = height_above_ground(shape)
     roof = (shape or {}).get("b3_dak_type")
     uses = (bag.get("gebruiksdoel") or "").split(",")

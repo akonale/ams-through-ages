@@ -17,9 +17,11 @@ import shapely
 from pyproj import Transformer
 from shapely.geometry import shape as to_geometry
 
+import landmarks
 from sources import TO_DUTCH_GRID, fetch_buildings, fetch_neighbourhood, fetch_solids
 from street_geometry import (
     BLANK,
+    CROWN,
     ROOF,
     Facade,
     Surface,
@@ -50,6 +52,8 @@ NARROWEST_FACADE = 1.6
 PLAIN_WALL = 0
 ROOF_SURFACE = 1
 FIRST_FACADE = 2
+# The highest number, far above the number of facades.
+CROWN_SURFACE = 0xFFFF
 FACADE_SIZE = 7
 
 EARTH_RADIUS = 6378137.0
@@ -142,6 +146,9 @@ def collect(
             outline = to_geometry(feature["geometry"])
             outline = shapely.transform(outline, lambda points: to_local(points, origin))
             surfaces = block(outline, props["height"])
+        elif props["id"] in landmarks.CROWNS:
+            size = landmarks.CROWNS[props["id"]]
+            surfaces += landmarks.crown(surfaces, size["from"], size["to"])
         found.append((surfaces, facades))
 
     # Every standing building counts as a neighbour, also just outside the area.
@@ -187,7 +194,8 @@ def write(path: Path, features: list[dict], buildings: list[list], origin) -> in
         for part, (points, faces) in packed:
             corners.append(points)
             triangles.append(faces)
-            kind = ROOF_SURFACE if part.facade == ROOF else numbers.get(part.facade, PLAIN_WALL)
+            special = {ROOF: ROOF_SURFACE, CROWN: CROWN_SURFACE}
+            kind = special.get(part.facade) or numbers.get(part.facade, PLAIN_WALL)
             surfaces.append((len(points), len(faces), kind, number))
 
     corners = np.vstack(corners)
