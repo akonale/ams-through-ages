@@ -22,6 +22,7 @@ CACHE = Path(__file__).parent / "cache"
 
 NEIGHBOURHOODS = "https://api.pdok.nl/cbs/wijken-en-buurten-2025/ogc/v1/collections/wijken/items"
 BAG = "https://api.pdok.nl/kadaster/bag/ogc/v2/collections/pand/items"
+BGT = "https://api.pdok.nl/lv/bgt/ogc/v1/collections"
 BAG3D = "https://api.3dbag.nl/collections/pand/items"
 BAG3D_PREFIX = "NL.IMBAG.Pand."
 
@@ -31,7 +32,6 @@ ATTEMPTS = 4
 CELL_METRES = 200
 PARALLEL = 4
 
-BGT = "https://api.pdok.nl/lv/bgt/ogc/v1/collections"
 ROADS = "https://api.pdok.nl/rws/nationaal-wegenbestand-wegen/ogc/v1/collections/wegvakken/items"
 
 TO_DUTCH_GRID = Transformer.from_crs("EPSG:4326", "EPSG:28992", always_xy=True)

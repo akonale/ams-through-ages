@@ -65,6 +65,7 @@ pip install -r pipeline/requirements.txt
 python3 pipeline/build.py                  # rewrites the data file and the report
 python3 pipeline/shapes.py                 # rewrites the shapes on the map, run after build.py
 python3 pipeline/street.py                 # rewrites the street view data
+python3 pipeline/canals.py                 # rewrites the canals and the city wall, run after build.py
 python3 -m unittest discover pipeline      # tests of the cleaning rules
 ```
 
@@ -77,7 +78,7 @@ about ten.
 | BAG, via `api.pdok.nl` | Outline, year, use, status | Public domain |
 | 3DBAG by tudelft3d and 3DGI, via `api.3dbag.nl` (redirects to `archive.3dbag.nl`) | Height, floors, roof | CC BY 4.0 |
 | CBS neighbourhoods 2025, via `api.pdok.nl` | The boundary of the Jordaan | CC BY 4.0 |
-| BGT, via `api.pdok.nl` | Streets, canals, bridges and trees in the street view | CC0 |
+| BGT, via `api.pdok.nl` | Canals on the map. Streets, canals, bridges and trees in the street view | CC0 |
 | NWB, via `api.pdok.nl` | Street names in the street view | CC0 |
 
 Height is `b3_h_dak_70p - b3_h_maaiveld`. Demolished, planned and never-built
@@ -91,6 +92,35 @@ format. Corners are rounded to 5 cm. Buildings that 3DBAG has no shape for are
 plain blocks. The shapes are today's: a building keeps them from the year it
 rises, also if its roof was changed later. Its buildings must match
 `buildings.geojson`, and `npm test` checks that.
+
+## Canals and the city wall
+
+`public/data/canals.geojson` holds each canal as polygons, and
+`public/data/city-wall.geojson` the wall of 1613. `src/map/old-city.ts` draws them.
+
+| Property | Notes |
+|---|---|
+| `kind` | `canal` is still water, `filled` is now a street, `moat` is the wider Buitensingel before 1870 |
+| `dug` | Year the water appears, or `null` when no source was found. It then always shows |
+| `filled`, `filledUntil` | Years the filling-in began and ended, or `null` when it is still water |
+| `dugEstimated`, `widthEstimated` | `true` when the year is approximate, or the place and width are worked out |
+| `dugSource`, `filledSource` | Key of the source in `config/canals.json` |
+
+All years are in `config/canals.json`, each with its source. Never add one from
+memory. Today's water is measured (BGT). No open map of the old water was used, so
+these are estimates:
+
+- **Filled-in canals** lie in the middle of the street that replaced them. House
+  fronts there are 28 m apart, exactly as along the canals that still exist, whose
+  water is 13 m wide, so they get 13 m too. Kannegieter calls the Goudsbloemgracht
+  "no more than a ditch". Its 4 m is a guess.
+- **The wall** follows the Marnixstraat, 20 m wide and 5 m high. Its bastions,
+  mills and gates are left out.
+- **The Doorvaart** crosses the line of the wall, so it appears once the wall is gone.
+
+Sources disagree on the Rozengracht: 1889 or 1890. The council was told on 1 August
+1889 that filling would start, and the work was finished in 1895, so it goes slowly
+between those years.
 
 ## Street view
 
