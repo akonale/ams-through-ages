@@ -1,4 +1,6 @@
-import '@fontsource-variable/gabarito';
+import '@fontsource/alegreya-sans/500.css';
+import '@fontsource/alegreya-sans/700.css';
+import '@fontsource/im-fell-dw-pica';
 import './style.css';
 import {
   ADDRESSES_URL,
@@ -9,6 +11,7 @@ import {
   END_YEAR,
   GROUND_STYLE_URL,
   PLACE,
+  PLACES_URL,
   PLAY_SECONDS,
   RISE_SECONDS,
   SHAPES_URL,
@@ -21,6 +24,7 @@ import { loadBuildings } from './data/buildings';
 import { loadOldCity } from './data/canals';
 import { EVENTS } from './data/events';
 import { LANDMARKS } from './data/landmarks';
+import { loadPlaces } from './data/places';
 import { loadTrams } from './data/trams';
 import { fetchUnzipped } from './data/unzip';
 import { createArea } from './map/area';
@@ -29,12 +33,14 @@ import { createMap } from './map/create-map';
 import { connectDrift } from './map/drift';
 import { createRoadFade } from './map/fade-roads';
 import { loadGround } from './map/ground';
-import { addLandmarkNames } from './map/landmark-names';
 import { addOldCity } from './map/old-city';
+import { addNames } from './map/names';
 import { readShapes } from './map/shapes';
+import { keepSteady } from './map/steady';
 import { SIGN_FONT } from './map/tram-signs';
 import { addTrams } from './map/trams';
 import { addVeil } from './map/veil';
+import { addWaterLines } from './map/water-lines';
 import { writeScore } from './sound/score';
 import { Sound } from './sound/sound';
 import { connectStreet } from './street/connect';
@@ -52,9 +58,10 @@ async function start(): Promise<void> {
   document.title = `${PLACE.name} through time`;
   document.getElementById('place')!.textContent = `${PLACE.name}, ${PLACE.city}`;
 
-  const [buildings, ground, oldCity, trams, , shapes] = await Promise.all([
+  const [buildings, ground, places, oldCity, trams, , shapes] = await Promise.all([
     loadBuildings(BUILDINGS_URL, END_YEAR),
     loadGround(GROUND_STYLE_URL),
+    loadPlaces(PLACES_URL),
     loadOldCity(CANALS_URL, WALL_URL, BRIDGES_URL),
     loadTrams(TRAMS_URL),
     document.fonts.load(SIGN_FONT).catch(() => []),
@@ -86,10 +93,11 @@ async function start(): Promise<void> {
   const showOldCity = oldCity
     ? addOldCity(map, oldCity, area, { ...rising, laidOut: PLACE.laidOut })
     : () => {};
+  if (oldCity) addWaterLines(map);
   const tramLines = trams && addTrams(map, trams, rising);
   addVeil(map, area);
   const view = addBuildings(map, buildings, rising, shapes);
-  const landmarks = addLandmarkNames(map, buildings, LANDMARKS, rising, shapes);
+  const names = addNames(map, buildings, LANDMARKS, places, rising, shapes, END_YEAR);
   tramLines?.addSigns();
   const fadeRoads = createRoadFade(map, { ...PLACE, endYear: END_YEAR, reducedMotion });
   const clock = new Clock({
@@ -103,7 +111,7 @@ async function start(): Promise<void> {
   const showMap = () => {
     if (mapCovered) return;
     view.show(clock.current.year);
-    landmarks.show(clock.current.year);
+    names.show(clock.current.year);
     showOldCity(clock.current.year);
     tramLines?.show(clock.current.year);
     fadeRoads(clock.current.year);
@@ -112,6 +120,7 @@ async function start(): Promise<void> {
   const street = connectStreet(map, clock, {
     dataUrl: STREET_URL,
     canals: oldCity?.canals ?? null,
+    places,
     timing: rising,
     currentYear: END_YEAR,
     reducedMotion,
@@ -133,6 +142,11 @@ async function start(): Promise<void> {
   if (!reducedMotion) connectDrift(map, clock, () => mapCovered);
   // Nothing waits for the addresses: the card shows them once they are in.
   const addresses = loadAddresses(ADDRESSES_URL);
+  keepSteady(
+    clock,
+    [() => map.setPixelRatio(Math.max(1, map.getPixelRatio() * 0.65)), view.simplify],
+    () => mapCovered,
+  );
   const card = connectCard(
     map,
     buildings,
@@ -142,8 +156,9 @@ async function start(): Promise<void> {
     street.visit,
     shapes,
     addresses,
+    places,
   );
-  landmarks.onTap(card.open);
+  names.onTap(card.open);
 
   const score = writeScore(buildings, {
     pacing,

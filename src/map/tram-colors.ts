@@ -1,4 +1,5 @@
 import type { LineColor, TramColor } from '../data/trams';
+import { GROUND_COLORS } from './ground-colors';
 
 /** The colours are real. The exact shades are chosen to match the page. */
 export const TRAM_COLORS: Record<TramColor, string> = {
@@ -9,8 +10,8 @@ export const TRAM_COLORS: Record<TramColor, string> = {
   white: '#ffffff',
 };
 /** Horse trams, the tram to Haarlem, and lines whose colour was not found. */
-export const NO_LINE_COLOR = '#5b7d84';
-export const TRAM_INK = '#12343b';
+export const NO_LINE_COLOR = '#8f7f6a';
+export const TRAM_INK = GROUND_COLORS.text;
 
 export interface Stripe {
   color: string;

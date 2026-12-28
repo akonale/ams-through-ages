@@ -9,7 +9,7 @@ const SQUARE = 14;
 const PADDING = 3;
 const POLE = 16;
 /** Load this font before drawing, or the numbers fall back to a plain one. */
-export const SIGN_FONT = '700 13px "Gabarito Variable", sans-serif';
+export const SIGN_FONT = '700 14px "Alegreya Sans", sans-serif';
 /** Islands on the sign of line 13, in squares along each side. */
 const GRID = 5;
 

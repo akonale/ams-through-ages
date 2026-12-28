@@ -1,5 +1,6 @@
 import type { BuildingProps } from '../data/buildings';
 import { landmarkOf } from '../data/landmarks';
+import type { Place } from '../data/places';
 
 /** The official BAG uses (gebruiksdoelen) in plain English. */
 const USES: Record<string, string> = {
@@ -16,6 +17,9 @@ const USES: Record<string, string> = {
   'overige gebruiksfunctie': 'other use',
 };
 
+/** Names besides the first one that fit on the card. */
+const MOST_OTHERS = 3;
+
 export interface Description {
   title: string;
   size: string;
@@ -25,7 +29,8 @@ export interface Description {
   source?: string;
 }
 
-export function describeBuilding(building: BuildingProps): Description {
+/** `places` is what is in the building today. The first one gives the card its name. */
+export function describeBuilding(building: BuildingProps, places: Place[] = []): Description {
   const { year, height, heightEstimated, floors } = building;
 
   const landmark = landmarkOf(building.id);
@@ -54,10 +59,27 @@ export function describeBuilding(building: BuildingProps): Description {
   if (year === null) note = 'It has no reliable year, so it stands here from the start.';
   else if (year < 1900 && year % 10 === 0) note = 'Round years this old are often estimates.';
 
+  const built = year === null ? 'Year unknown' : `Built in ${year}`;
+  const [first, ...others] = places;
+  if (first) {
+    const [name, kind] = first;
+    const also = others.slice(0, MOST_OTHERS).map(([other]) => other);
+    return {
+      title: name,
+      size: `${built}, ${size.join(', ')}`,
+      use: [`${capital(kind)} today`, ...(also.length ? [`Also here: ${also.join(', ')}`] : [])].join('. '),
+      note,
+    };
+  }
+
   return {
-    title: year === null ? 'Year unknown' : `Built in ${year}`,
+    title: built,
     size: size.join(', '),
-    use: use ? use[0]!.toUpperCase() + use.slice(1) : 'Use not recorded',
+    use: use ? capital(use) : 'Use not recorded',
     note,
   };
+}
+
+function capital(text: string): string {
+  return text[0]!.toUpperCase() + text.slice(1);
 }

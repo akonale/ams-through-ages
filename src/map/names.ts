@@ -1,6 +1,7 @@
 import type { Map } from 'maplibre-gl';
 import type { BuildingCollection } from '../data/buildings';
-import type { Landmark } from '../data/landmarks';
+import { landmarkOf, type Landmark } from '../data/landmarks';
+import type { Places } from '../data/places';
 import { riseAtProgress, riseStartProgress, type RiseTiming } from '../time/rise';
 import { highestPoint, type Shapes } from './shapes';
 import { toScreen } from './shapes-layer';
@@ -10,8 +11,11 @@ const POLE = 18;
 /** Pixels that names keep from each other. */
 const GAP = 4;
 
-export interface LandmarkNames {
-  /** Shows the names of the landmarks that stand in a given year. */
+/** Closer than the opening view, so the names of cafés reward a look around. */
+const PLACES_FROM_ZOOM = 17.4;
+
+export interface Names {
+  /** Shows the names that belong to a given year. */
   show(year: number): void;
   onTap(listener: (id: string, point: { x: number; y: number }) => void): void;
 }
@@ -24,23 +28,33 @@ interface Box {
 }
 
 /**
- * Puts the name of each landmark above its roof. The names rise with their
- * building, and one that would cover a better known name stays away.
+ * Puts names above roofs. Landmarks have theirs from the year they rise. Today's
+ * cafés, churches and so on show it only from close by, when time has reached
+ * today. A name that would cover a better known one stays away.
  */
-export function addLandmarkNames(
+export function addNames(
   map: Map,
   { features }: BuildingCollection,
   landmarks: Landmark[],
+  places: Places,
   timing: RiseTiming,
   shapes: Shapes | null,
-): LandmarkNames {
+  endYear: number,
+): Names {
   const container = map.getContainer();
   let tapped: (id: string, point: { x: number; y: number }) => void = () => {};
   let now = 0;
+  let today = false;
+  const byId = new globalThis.Map(features.map((feature) => [feature.properties.id, feature]));
+  const wanted = [
+    ...landmarks.map(({ name, ids }) => ({ name, id: ids[0]!, landmark: true })),
+    ...Object.entries(places)
+      .filter(([id]) => !landmarkOf(id))
+      .map(([id, [first]]) => ({ name: first![0], id, landmark: false })),
+  ];
 
-  const names = landmarks.flatMap(({ name, ids }) => {
-    const id = ids[0]!;
-    const feature = features.find(({ properties }) => properties.id === id);
+  const names = wanted.flatMap(({ name, id, landmark }) => {
+    const feature = byId.get(id);
     if (!feature) return [];
     const { geometry, properties } = feature;
     const { year, height } = properties;
@@ -50,20 +64,24 @@ export function addLandmarkNames(
       const values = corners.map((corner) => corner[axis]!);
       return (Math.min(...values) + Math.max(...values)) / 2;
     };
-    const top = shapes && highestPoint(shapes, id);
+    // A tower can stand at one end. An ordinary house gets its name in the middle.
+    const top = landmark && shapes ? highestPoint(shapes, id) : null;
+    const number = shapes ? shapes.ids.indexOf(id) : -1;
+    const roof = shapes && number >= 0 ? shapes.tops[number]! * shapes.stepUp : height;
 
     const element = document.createElement('button');
     element.type = 'button';
-    element.className = 'landmark';
+    element.className = landmark ? 'place-name' : 'place-name small';
     element.textContent = name;
     element.style.setProperty('--pole', `${POLE}px`);
     element.hidden = true;
     container.append(element);
     const mark = {
       element,
-      origin: top ? shapes.origin : ([middle(0), middle(1)] as [number, number]),
+      landmark,
+      origin: top ? shapes!.origin : ([middle(0), middle(1)] as [number, number]),
       // Metres east, north and up of the origin.
-      spot: top ?? ([0, 0, height] as const),
+      spot: top ?? ([0, 0, roof] as const),
       start: year === null ? -Infinity : riseStartProgress(id, year, timing),
       // Letters do not change, so measuring once is enough.
       size: null as { width: number; height: number } | null,
@@ -76,8 +94,13 @@ export function addLandmarkNames(
   function place(matrix: ArrayLike<number>): void {
     const { clientWidth, clientHeight } = container;
     const taken: Box[] = [];
+    const close = today && map.getZoom() >= PLACES_FROM_ZOOM;
     for (const mark of names) {
-      const { element, origin, spot, start } = mark;
+      const { element, landmark, origin, spot, start } = mark;
+      if (!landmark && !close) {
+        element.hidden = true;
+        continue;
+      }
       const amount = riseAtProgress(start, now, timing.duration);
       const m = toScreen(matrix, origin);
       const [x, y, z] = [spot[0], spot[1], spot[2] * amount];
@@ -105,7 +128,7 @@ export function addLandmarkNames(
 
   // Draws nothing, but the map tells it where everything is in this very frame.
   map.addLayer({
-    id: 'landmark-names',
+    id: 'names',
     type: 'custom',
     render: (_, { defaultProjectionData }) => place(defaultProjectionData.mainMatrix),
   });
@@ -114,6 +137,7 @@ export function addLandmarkNames(
     show(year) {
       const progress = timing.pacing.progressAt(year);
       if (progress === now) return;
+      today = year >= endYear;
       now = progress;
       map.triggerRepaint();
     },

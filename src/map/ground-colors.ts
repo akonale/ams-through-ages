@@ -1,14 +1,14 @@
 import type { LayerSpecification, StyleSpecification } from 'maplibre-gl';
 
-/** One calm family of canal greens, so the warm building colours stand out. */
+/** Paper and thin washes of paint, like the hand-coloured city maps of the 1600s. */
 export const GROUND_COLORS = {
-  land: '#b9ded6',
-  water: '#6fb7ba',
-  green: '#9fd3b4',
-  street: '#dcf1eb',
-  kerb: '#a3cfc7',
-  rail: '#8dbdb7',
-  text: '#1c4a52',
+  land: '#efe3c6',
+  water: '#a9cdc4',
+  green: '#cdd3a2',
+  street: '#faf3e1',
+  kerb: '#c2ae88',
+  rail: '#a8946d',
+  text: '#3b2c30',
 } as const;
 
 /**

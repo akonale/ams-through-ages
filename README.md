@@ -27,6 +27,7 @@ Every push to `main` is tested, built and published to GitHub Pages
 | `config/landmarks.json` | The landmarks: name, building ids, a fact, and the page that confirms it |
 | `src/config.ts` | Other settings: play time, rise time, addresses |
 | `public/data/buildings.geojson` | The buildings, in the format below |
+| `public/data/places.json` | Building id to the cafés, churches, museums and so on in it today, from OpenStreetMap (ODbL), with the date of the data |
 | `public/data/addresses.json` | Building id to address, for the tap card. Buildings without a registered address, such as sheds, are not in it |
 | `pipeline/` | Python scripts that build these files, and the report they write |
 | `src/data/` | Loads and checks the building file |
@@ -38,13 +39,15 @@ Every push to `main` is tested, built and published to GitHub Pages
 | `src/sound/instruments.ts` | The four voices, from low harp (old) to glass bells (new) |
 | `src/sound/sound.ts` | Plays the song along with the clock, and mutes it |
 | `src/map/ground-colors.ts` | Repaints the street map to match the page |
+| `src/map/edges.ts` | Finds the outlines of the buildings, drawn as ink lines |
+| `src/map/water-lines.ts` | Lines along the banks, as on engraved maps |
 | `config/trams.json` | Tram lines: colours, routes and dates, with sources |
 | `src/map/trams.ts`, `tram-signs.ts` | Draws the tram lines and their stop signs by year |
 | `src/map/drift.ts` | Turns the camera slowly while time plays |
 | `src/map/shapes.ts` | Reads the real walls and roofs and turns them into one mesh |
 | `src/map/shapes-layer.ts` | Draws that mesh on the map with WebGL, rising by year |
 | `src/map/buildings-layer.ts` | Picks the real shapes, or plain blocks when they cannot load |
-| `src/map/landmark-names.ts` | The names above the roofs of the landmarks |
+| `src/map/names.ts` | The names above the roofs: landmarks, and today's cafés and so on from close by |
 | `src/map/selection.ts` | Finds a tapped building |
 | `src/street/connect.ts` | The street view: opening, closing, and where a visitor lands |
 | `src/street/scene.ts` | Draws the street with three.js. Loads only when someone goes down to the street |
@@ -68,6 +71,7 @@ last less than a second. In a long decade, keep events a few years apart.
 ```
 pip install -r pipeline/requirements.txt
 python3 pipeline/build.py                  # rewrites the data file and the report
+python3 pipeline/places.py                 # rewrites today's names of cafés, churches and so on, run after build.py
 python3 pipeline/addresses.py              # rewrites the addresses, run after build.py
 python3 pipeline/shapes.py                 # rewrites the shapes on the map, run after build.py
 python3 pipeline/street.py                 # rewrites the street view data
@@ -83,6 +87,7 @@ about ten.
 
 | Source | Gives | Licence |
 |---|---|---|
+| OpenStreetMap, via `tiles.openfreemap.org` | Names of cafés, churches and other places | ODbL |
 | BAG, via `api.pdok.nl` | Outline, year, use, status, address | Public domain |
 | 3DBAG by tudelft3d and 3DGI, via `api.3dbag.nl` (redirects to `archive.3dbag.nl`) | Height, floors, roof | CC BY 4.0 |
 | CBS neighbourhoods 2025, via `api.pdok.nl` | The boundary of the Jordaan | CC BY 4.0 |
