@@ -51,12 +51,6 @@ interface Header {
   counts: number[];
 }
 
-export async function fetchUnzipped(url: string, signal?: AbortSignal): Promise<ArrayBuffer> {
-  const response = await fetch(url, { signal });
-  if (!response.ok || !response.body) throw new Error(`Could not load ${url} (${response.status})`);
-  return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-}
-
 export function readCell(buffer: ArrayBuffer, currentYear: number): Cell {
   const headerLength = new DataView(buffer).getUint32(0, true);
   const header = JSON.parse(

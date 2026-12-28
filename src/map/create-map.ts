@@ -34,6 +34,8 @@ export async function createMap(
       center: LngLat.convert(area.nearest([center.lng, center.lat])),
       zoom: Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom)),
     }),
+    // Smooth roof edges on ordinary screens. Sharp screens do not need the extra work.
+    canvasContextAttributes: { antialias: devicePixelRatio < 2 },
     pixelRatio: Math.min(devicePixelRatio, MAX_PIXEL_RATIO),
     minZoom: MIN_ZOOM,
     maxZoom: MAX_ZOOM,

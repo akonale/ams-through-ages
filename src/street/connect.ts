@@ -4,6 +4,7 @@ import type { RiseTiming } from '../time/rise';
 import { describeBuilding } from '../ui/describe';
 import { find } from '../ui/dom';
 import { connectWalking } from './walking';
+import { fetchUnzipped } from '../data/unzip';
 import type { StreetBuilding } from './cell';
 import type { StreetScene, View } from './scene';
 import { createProjection, nearestRoad, WalkMap, type Spot, type StreetIndex } from './walk-map';
@@ -165,9 +166,8 @@ export function connectStreet(map: MapLibreMap, clock: Clock, options: StreetOpt
 }
 
 async function loadStreet(dataUrl: string, timing: RiseTiming, currentYear: number): Promise<Loaded> {
-  const [{ StreetScene }, { fetchUnzipped }, index] = await Promise.all([
+  const [{ StreetScene }, index] = await Promise.all([
     import('./scene'),
-    import('./cell'),
     fetch(`${dataUrl}index.json`).then((response) => {
       if (!response.ok) throw new Error(`Could not load the streets (${response.status})`);
       return response.json() as Promise<StreetIndex>;

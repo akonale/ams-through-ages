@@ -8,16 +8,19 @@ import {
   PLACE,
   PLAY_SECONDS,
   RISE_SECONDS,
+  SHAPES_URL,
   STREET_URL,
 } from './config';
 import { loadBuildings } from './data/buildings';
 import { EVENTS } from './data/events';
+import { fetchUnzipped } from './data/unzip';
 import { createArea } from './map/area';
 import { addBuildings } from './map/buildings-layer';
 import { createMap } from './map/create-map';
 import { connectDrift } from './map/drift';
 import { createRoadFade } from './map/fade-roads';
 import { loadGround } from './map/ground';
+import { readShapes } from './map/shapes';
 import { addVeil } from './map/veil';
 import { writeScore } from './sound/score';
 import { Sound } from './sound/sound';
@@ -36,9 +39,15 @@ async function start(): Promise<void> {
   document.title = `${PLACE.name} through time`;
   document.getElementById('place')!.textContent = `${PLACE.name}, ${PLACE.city}`;
 
-  const [buildings, ground] = await Promise.all([
+  const [buildings, ground, shapes] = await Promise.all([
     loadBuildings(BUILDINGS_URL, END_YEAR),
     loadGround(GROUND_STYLE_URL),
+    fetchUnzipped(SHAPES_URL)
+      .then(readShapes)
+      .catch((error: unknown) => {
+        console.warn('Showing plain blocks:', error);
+        return null;
+      }),
   ]);
   connectAbout(buildings.sample === true);
   if (buildings.sample) showNotice('Test version: these buildings are made up');
@@ -59,7 +68,7 @@ async function start(): Promise<void> {
     startYear: PLACE.startYear,
     duration: reducedMotion ? 0 : RISE_SECONDS / PLAY_SECONDS,
   };
-  const showBuildings = addBuildings(map, buildings, rising);
+  const view = addBuildings(map, buildings, rising, shapes);
   const fadeRoads = createRoadFade(map, PLACE.startYear, END_YEAR, reducedMotion);
   const clock = new Clock({
     pacing,
@@ -71,7 +80,7 @@ async function start(): Promise<void> {
   let mapCovered = false;
   const showMap = () => {
     if (mapCovered) return;
-    showBuildings(clock.current.year);
+    view.show(clock.current.year);
     fadeRoads(clock.current.year);
   };
   clock.subscribe(showMap);
@@ -96,7 +105,7 @@ async function start(): Promise<void> {
   connectEvents(clock, EVENTS, CLOCK_END);
   connectImmersion(map, clock);
   if (!reducedMotion) connectDrift(map, clock, () => mapCovered);
-  connectCard(map, buildings, clock, rising, street.visit);
+  connectCard(map, buildings, clock, rising, view.select, street.visit);
 
   const score = writeScore(buildings, {
     pacing,
