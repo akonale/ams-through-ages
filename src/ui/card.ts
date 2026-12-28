@@ -1,0 +1,149 @@
+import type { Map } from 'maplibre-gl';
+import type { BuildingCollection, BuildingProps } from '../data/buildings';
+import { eraColor } from '../map/eras';
+import { addSelection, pickBuilding } from '../map/selection';
+import type { Clock } from '../time/clock';
+import { riseAtProgress, riseStart, riseStartProgress, type RiseTiming } from '../time/rise';
+import { describeBuilding } from './describe';
+import { find, svg } from './dom';
+
+/** "Watch it rise" starts this many years earlier, so there is a moment to look. */
+const LEAD_YEARS = 6;
+
+/** Tap a building to see its details. */
+export function connectCard(
+  map: Map,
+  data: BuildingCollection,
+  clock: Clock,
+  timing: RiseTiming,
+): void {
+  const card = find('card');
+  const replay = find('card-replay');
+  const selection = addSelection(map);
+  const byId = new globalThis.Map(data.features.map((f) => [f.properties.id, f]));
+  let selected: BuildingProps | null = null;
+
+  const startOf = ({ id, year }: BuildingProps) => (year === null ? -Infinity : riseStart(id, year));
+  const isStanding = (id: string) => {
+    const building = byId.get(id);
+    return building !== undefined && startOf(building.properties) <= clock.current.year;
+  };
+  const updateRise = () => {
+    if (!selected) return;
+    const { id, year } = selected;
+    const now = timing.pacing.progressAt(clock.current.year);
+    selection.setRise(
+      year === null ? 1 : riseAtProgress(riseStartProgress(id, year, timing), now, timing.duration),
+    );
+  };
+
+  function close(): void {
+    if (!selected) return;
+    selected = null;
+    selection.show(null);
+    if (card.contains(document.activeElement)) map.getCanvas().focus({ preventScroll: true });
+    card.hidden = true;
+  }
+
+  function open(id: string, tap: { x: number; y: number }): void {
+    const feature = byId.get(id)!;
+    selected = feature.properties;
+    const text = describeBuilding(selected);
+    find('card-title').textContent = text.title;
+    find('card-size').textContent = text.size;
+    find('card-use').textContent = text.use;
+    find('card-note').textContent = text.note;
+    find('card-note').hidden = !text.note;
+    replay.hidden = startOf(selected) < timing.startYear;
+    find<SVGSVGElement>('card-drawing').replaceChildren(...drawBuilding(selected));
+    card.hidden = false;
+    card.focus({ preventScroll: true });
+    selection.show(feature);
+    updateRise();
+
+    // Keep the tapped building in view when the card would cover it: move the
+    // map up behind a full-width card, or sideways next to a narrow one.
+    const margin = 32;
+    const right = card.offsetLeft + card.offsetWidth + margin;
+    const below = tap.y - (card.offsetTop - margin);
+    if (below <= 0 || tap.x >= right) return;
+    const narrow = card.offsetWidth < map.getContainer().clientWidth * 0.6;
+    map.panBy(narrow ? [tap.x - right, 0] : [0, below], { duration: timing.duration === 0 ? 0 : 400 });
+  }
+
+  map.on('click', ({ point }) => {
+    const id = pickBuilding(map, point, isStanding);
+    if (id === null) close();
+    else open(id, point);
+  });
+  map.on('mousemove', ({ point }) => {
+    if (clock.current.playing) return;
+    map.getCanvas().style.cursor = pickBuilding(map, point, isStanding) ? 'pointer' : '';
+  });
+  find('card-close').addEventListener('click', close);
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !document.querySelector('dialog[open]')) close();
+  });
+  replay.addEventListener('click', () => {
+    if (!selected) return;
+    clock.seek(startOf(selected) - LEAD_YEARS);
+    clock.play();
+  });
+  clock.subscribe(updateRise);
+}
+
+/** A simple front next to a person of 1.75 m, both to the same scale. */
+function drawBuilding({ year, height, floors, roof }: BuildingProps): SVGElement[] {
+  const ground = 108;
+  const scale = Math.min(9, 100 / height);
+  const tall = height * scale;
+  const width = Math.min(56, Math.max(20, 6 * scale));
+  const left = 30;
+  const right = left + width;
+  const top = ground - tall;
+  const eaves = roof === 'slanted' ? top + Math.min(tall * 0.25, width * 0.6) : top;
+
+  const parts = [
+    svg('path', {
+      d: `M${left} ${ground}V${eaves}L${(left + right) / 2} ${top}L${right} ${eaves}V${ground}Z`,
+      fill: eraColor(year),
+    }),
+  ];
+  if (roof !== 'slanted') {
+    parts[0]!.setAttribute('d', `M${left} ${ground}V${top}H${right}V${ground}Z`);
+  }
+
+  const rows = floors ?? 0;
+  const storey = (ground - eaves) / Math.max(1, rows);
+  if (storey >= 5) {
+    for (let row = 0; row < rows; row++) {
+      for (const column of [0.18, 0.58]) {
+        parts.push(
+          svg('rect', {
+            class: 'window',
+            x: left + width * column,
+            y: eaves + storey * (row + 0.28),
+            width: width * 0.24,
+            height: storey * 0.5,
+          }),
+        );
+      }
+    }
+  }
+
+  const person = 1.75 * scale;
+  const head = person * 0.13;
+  parts.push(
+    svg('line', { class: 'ground', x1: 2, x2: 87, y1: ground, y2: ground }),
+    svg('circle', { class: 'person', cx: 15, cy: ground - person + head, r: head }),
+    svg('rect', {
+      class: 'person',
+      x: 15 - person * 0.15,
+      y: ground - person * 0.7,
+      width: person * 0.3,
+      height: person * 0.7,
+      rx: person * 0.12,
+    }),
+  );
+  return parts;
+}

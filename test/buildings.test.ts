@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { cleanBuilding, type BuildingCollection, type BuildingProps } from '../src/data/buildings';
-import { withoutModernDetails } from '../src/map/ground';
+import { withoutBuildings } from '../src/map/ground';
 
 const base: BuildingProps = {
   id: '0363100012168756',
@@ -54,9 +54,9 @@ describe('public/data/buildings.geojson', () => {
   });
 });
 
-describe('withoutModernDetails', () => {
-  it('removes buildings, pins, arrows and road numbers, and nothing else', () => {
-    const style = withoutModernDetails({
+describe('withoutBuildings', () => {
+  it('removes only the building layers of the ground map', () => {
+    const style = withoutBuildings({
       version: 8,
       sources: { osm: { type: 'vector', url: 'https://example.com' } },
       layers: [
@@ -64,9 +64,6 @@ describe('withoutModernDetails', () => {
         { id: 'road', type: 'line', source: 'osm', 'source-layer': 'transportation' },
         { id: 'building', type: 'fill', source: 'osm', 'source-layer': 'building' },
         { id: 'building-3d', type: 'fill-extrusion', source: 'osm', 'source-layer': 'building' },
-        { id: 'shops', type: 'symbol', source: 'osm', 'source-layer': 'poi' },
-        { id: 'road_one_way_arrow', type: 'symbol', source: 'osm', 'source-layer': 'transportation' },
-        { id: 'road_shield_us', type: 'symbol', source: 'osm', 'source-layer': 'transportation_name' },
       ],
     });
     expect(style.layers.map((layer) => layer.id)).toEqual(['background', 'road']);

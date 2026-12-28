@@ -1,4 +1,4 @@
-import { riseAmount } from '../time/rise';
+import { riseAtProgress } from '../time/rise';
 
 export interface RisingBuilding {
   id: string;
@@ -13,20 +13,14 @@ const STEP_METRES = 0.2;
 
 /**
  * Returns a function that reports each building whose height changed since the
- * last call. Time is playback progress, so every building rises equally fast
- * on screen, in quiet centuries and in building booms.
+ * last call. Time is playback progress.
  */
 export function createRiseTracker(
   buildings: RisingBuilding[],
   duration: number,
 ): (progress: number, onChange: (id: string, rise: number) => void) => void {
   const sorted = buildings
-    .map((building) => ({
-      ...building,
-      // Late starters rise a little faster, so all are finished at the end.
-      duration: Math.min(duration, 1 - building.start),
-      shown: 0,
-    }))
+    .map((building) => ({ ...building, shown: 0 }))
     .sort((a, b) => a.start - b.start);
   let previous = -Infinity;
 
@@ -40,7 +34,7 @@ export function createRiseTracker(
     for (let i = firstFrom(sorted, from); i < sorted.length; i++) {
       const building = sorted[i]!;
       if (building.start > to) break;
-      const exact = riseAmount(building.start, progress, building.duration);
+      const exact = riseAtProgress(building.start, progress, duration);
       const rise = exact === 1 ? 1 : roundToStep(exact, building.height);
       if (rise === building.shown) continue;
       building.shown = rise;

@@ -1,9 +1,24 @@
 :root {
-  --ink: #2b2430;
-  --paper: #fffaf0;
-  --accent: #a23e3a;
+  --ink: #12343b;
+  --ink-soft: #3b626a;
+  --panel: #d5ede7;
+  --line: #9cc9c1;
+  --sun: #ffe066;
   color: var(--ink);
-  font-family: system-ui, sans-serif;
+  color-scheme: light;
+  font-family: 'Gabarito Variable', system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
 }
 
 html,
@@ -16,8 +31,47 @@ body {
 body {
   display: flex;
   flex-direction: column;
-  background: var(--paper);
+  background: var(--panel);
 }
+
+button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+svg {
+  display: block;
+}
+
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+
+.icon-button svg {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Map and title */
 
 #stage {
   position: relative;
@@ -28,67 +82,202 @@ body {
 #map {
   position: absolute;
   inset: 0;
+  font-family: inherit;
 }
 
 header {
   position: absolute;
   z-index: 1;
-  top: calc(12px + env(safe-area-inset-top));
-  left: calc(16px + env(safe-area-inset-left));
-  max-width: calc(100% - 90px);
+  top: calc(10px + env(safe-area-inset-top));
+  left: calc(10px + env(safe-area-inset-left));
+  max-width: calc(100% - 74px);
+  padding: 9px 14px 10px;
+  border-radius: 14px;
+  background: var(--panel);
   pointer-events: none;
-  text-shadow:
-    0 0 6px var(--paper),
-    0 0 6px var(--paper);
 }
 
 h1 {
   margin: 0;
-  font-size: 1.1rem;
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1.05;
 }
 
 header p {
-  margin: 2px 0 0;
-  font-size: 0.9rem;
+  margin: 3px 0 0;
+  font-weight: 500;
 }
 
 #notices {
   display: grid;
   justify-items: start;
-  gap: 6px;
-  margin: 8px 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 0.8rem;
-  text-shadow: none;
+  font-size: 0.875rem;
 }
 
 #notices li {
-  padding: 4px 8px;
-  border-radius: 6px;
+  margin-top: 8px;
+  padding: 3px 10px;
+  border-radius: 8px;
   background: var(--ink);
-  color: var(--paper);
+  color: white;
 }
+
+#map .maplibregl-ctrl-group {
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: none;
+}
+
+#map .maplibregl-ctrl-group button {
+  width: 40px;
+  height: 40px;
+}
+
+#map .maplibregl-ctrl-group button + button {
+  border-top-color: var(--line);
+}
+
+#map .maplibregl-ctrl-top-right {
+  top: env(safe-area-inset-top);
+  right: env(safe-area-inset-right);
+}
+
+#map .maplibregl-ctrl-attrib {
+  background: rgb(213 237 231 / 85%);
+  color: var(--ink);
+}
+
+#map .maplibregl-ctrl-attrib a {
+  color: inherit;
+}
+
+/* Controls. One thumb reaches everything: timeline on top, play in the middle. */
 
 #controls {
   display: grid;
-  grid-template-columns: auto auto 1fr auto;
+  grid-template: 'timeline timeline timeline' auto 'now play tools' auto / 1fr auto 1fr;
   align-items: center;
-  gap: 14px;
-  padding: 10px calc(16px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom))
+  gap: 6px 12px;
+  padding: 10px calc(16px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom))
     calc(16px + env(safe-area-inset-left));
 }
 
+#timeline {
+  position: relative;
+  grid-area: timeline;
+  min-width: 0;
+  height: 84px;
+  border-radius: 8px;
+}
+
+#timeline:has(:focus-visible) {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+#skyline {
+  width: 100%;
+  height: 100%;
+}
+
+#skyline .ahead {
+  fill: var(--line);
+  opacity: 0.6;
+}
+
+#skyline .quay {
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+#skyline .marker line {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+#skyline .marker circle {
+  fill: var(--sun);
+  stroke: var(--ink);
+  stroke-width: 3;
+}
+
+#skyline .labels {
+  fill: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* The real slider lies on top, invisible. Its thumb is twice PAD in skyline.ts. */
+#year {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  appearance: none;
+  opacity: 0;
+  cursor: pointer;
+  touch-action: none;
+}
+
+#year::-webkit-slider-runnable-track {
+  height: 100%;
+}
+
+#year::-webkit-slider-thumb {
+  width: 24px;
+  height: 100%;
+  appearance: none;
+}
+
+#year::-moz-range-thumb {
+  width: 24px;
+  height: 100%;
+  border: 0;
+}
+
+#now {
+  grid-area: now;
+  min-width: 0;
+}
+
+#year-label {
+  display: block;
+  font-size: 2.5rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+#count {
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 #play {
+  position: relative;
+  grid-area: play;
   display: grid;
   place-items: center;
-  width: 52px;
-  height: 52px;
-  border: 0;
+  width: 68px;
+  height: 68px;
   border-radius: 50%;
-  background: var(--accent);
-  color: white;
-  cursor: pointer;
+  background: var(--ink);
+  color: var(--sun);
+  transition: transform 120ms;
+}
+
+#play:active {
+  transform: scale(0.94);
 }
 
 #play:disabled {
@@ -96,52 +285,216 @@ header p {
 }
 
 #play svg {
-  width: 24px;
-  height: 24px;
+  width: 36px;
+  height: 36px;
   fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+#play .icon-pause {
+  stroke-width: 4.5;
+  stroke-linecap: round;
 }
 
 #play[data-action='Pause'] .icon-play,
-#play:not([data-action='Pause']) .icon-pause {
-  display: none;
-}
-
-#year-label {
-  min-width: 4ch;
-  font-size: 1.6rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-#year {
-  width: 100%;
-  height: 44px;
-  margin: 0;
-  accent-color: var(--accent);
-  touch-action: none;
-}
-
-#mute {
-  width: 44px;
-  height: 44px;
-  padding: 10px;
-  border: 0;
-  background: none;
-  color: inherit;
-  cursor: pointer;
-}
-
-#mute svg {
-  display: block;
-  fill: currentColor;
-}
-
+#play:not([data-action='Pause']) .icon-pause,
 #mute[aria-pressed='true'] .icon-sound,
-#mute[aria-pressed='false'] .icon-muted {
+#mute:not([aria-pressed='true']) .icon-muted {
   display: none;
 }
 
-:focus-visible {
-  outline: 3px solid var(--ink);
-  outline-offset: 2px;
+#tools {
+  grid-area: tools;
+  display: flex;
+  justify-content: end;
+  gap: 4px;
+  margin-right: -9px;
+}
+
+/* Tap card */
+
+#card {
+  position: absolute;
+  z-index: 2;
+  right: calc(12px + env(safe-area-inset-right));
+  bottom: 48px;
+  left: calc(12px + env(safe-area-inset-left));
+  display: grid;
+  grid-template-columns: 88px 1fr auto;
+  gap: 14px;
+  max-width: 400px;
+  max-height: calc(100% - 60px);
+  padding: 14px 8px 14px 14px;
+  overflow-y: auto;
+  border-radius: 18px;
+  background: white;
+  outline: none;
+}
+
+#card svg#card-drawing {
+  width: 88px;
+  height: 112px;
+}
+
+#card h2,
+#about h2 {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+#card p {
+  margin: 4px 0 0;
+}
+
+#card #card-note {
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+}
+
+#card-close {
+  margin-top: -8px;
+}
+
+#card-replay {
+  min-height: 44px;
+  margin-top: 10px;
+  padding: 0 18px;
+  border-radius: 22px;
+  background: var(--ink);
+  color: var(--sun);
+  font-weight: 600;
+}
+
+#card-drawing .window {
+  fill: white;
+  opacity: 0.75;
+}
+
+#card-drawing .person {
+  fill: var(--ink);
+}
+
+#card-drawing .ground {
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+/* About and credits */
+
+#about {
+  width: min(460px, 100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  padding: 22px;
+  border: 0;
+  border-radius: 20px;
+  background: white;
+  color: var(--ink);
+}
+
+#about::backdrop {
+  background: rgb(18 52 59 / 55%);
+}
+
+#about h3 {
+  margin: 18px 0 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+#about p {
+  margin: 6px 0 0;
+}
+
+#about a {
+  color: inherit;
+}
+
+#about-close {
+  float: right;
+  margin: -10px -10px 0 8px;
+}
+
+#about ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+#eras {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px 12px;
+}
+
+#eras li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#eras li::before {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  background: var(--swatch);
+  content: '';
+}
+
+#credits li + li {
+  margin-top: 8px;
+}
+
+/* Wide screens, and phones on their side: everything in one row. */
+@media (min-width: 640px) {
+  #controls {
+    grid-template: 'play now timeline tools' auto / auto 7.5rem 1fr auto;
+    gap: 16px;
+    padding-top: 8px;
+    padding-bottom: calc(8px + env(safe-area-inset-bottom));
+  }
+
+  #card {
+    bottom: 16px;
+    left: calc(16px + env(safe-area-inset-left));
+  }
+}
+
+/* A phone on its side is short: the title gives way to the card. */
+@media (max-height: 480px) {
+  h1 {
+    font-size: 1.25rem;
+  }
+
+  #stage:has(#card:not([hidden])) header {
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Invites the first tap, then stops for good. */
+  #play:not(:disabled, [data-used])::after {
+    position: absolute;
+    inset: 0;
+    border: 3px solid var(--ink);
+    border-radius: 50%;
+    animation: invite 2.4s ease-out infinite;
+    content: '';
+    pointer-events: none;
+  }
+
+  @keyframes invite {
+    from {
+      opacity: 0.6;
+    }
+    60%,
+    to {
+      opacity: 0;
+      transform: scale(1.35);
+    }
+  }
 }

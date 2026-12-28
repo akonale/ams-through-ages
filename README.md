@@ -30,11 +30,13 @@ Every push to `main` is tested, built and published to GitHub Pages
 | `src/time/clock.ts` | The one source of time. Map, controls and sound subscribe to it |
 | `src/time/pacing.ts` | Gives busy periods more playing time |
 | `src/time/rise.ts` | When each building starts to rise, and how |
-| `src/map/` | Ground map, building layer, era colours, roads that fade back in time |
+| `src/map/` | Ground map, building layer, era colours, roads that fade back in time, the limits of the area |
 | `src/sound/score.ts` | Writes the song in advance: which note, when, how loud |
 | `src/sound/instruments.ts` | The four voices, from low harp (old) to glass bells (new) |
 | `src/sound/sound.ts` | Plays the song along with the clock, and mutes it |
-| `src/ui/` | Play button, slider, mute button, notices |
+| `src/map/ground-colors.ts` | Repaints the street map to match the page |
+| `src/map/selection.ts` | Finds and highlights a tapped building |
+| `src/ui/` | Timeline, play and mute buttons, tap card, About panel with the credits |
 
 New parts should use `clock.subscribe()`, which passes the new and
 the previous state, and `riseStart()` for the exact moment a building appears.

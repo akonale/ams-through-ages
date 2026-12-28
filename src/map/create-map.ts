@@ -1,6 +1,5 @@
 import {
   LngLat,
-  LngLatBounds,
   Map,
   NavigationControl,
   setWorkerUrl,
@@ -9,26 +8,35 @@ import {
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { PlaceConfig } from '../config';
+import type { Area } from './area';
 
 setWorkerUrl(workerUrl);
 
 /** Sharper than this costs a phone a lot of drawing and is hard to see. */
 const MAX_PIXEL_RATIO = 2;
-/** How far the map can move outside the neighbourhood, in metres. */
-const MARGIN = 600;
+/** Far enough out to see the whole neighbourhood on a phone, and no further. */
+const MIN_ZOOM = 14.5;
+const MAX_ZOOM = 20;
 
 export async function createMap(
   container: HTMLElement,
   style: StyleSpecification,
   place: PlaceConfig,
+  area: Area,
 ): Promise<Map> {
   const map = new Map({
     container,
     style,
     ...place.camera,
-    maxBounds: boundsAround(place.bbox),
+    // The middle of the screen stays among the buildings. The usual 'maxBounds'
+    // is a north-up box, and a diagonal neighbourhood leaves its corners empty.
+    transformConstrain: (center, zoom) => ({
+      center: LngLat.convert(area.nearest([center.lng, center.lat])),
+      zoom: Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom)),
+    }),
     pixelRatio: Math.min(devicePixelRatio, MAX_PIXEL_RATIO),
-    minZoom: 14,
+    minZoom: MIN_ZOOM,
+    maxZoom: MAX_ZOOM,
     maxPitch: 70,
     // The credits must stay readable, so they start open.
     attributionControl: { compact: false },
@@ -39,11 +47,4 @@ export async function createMap(
   // cannot hold back the buildings.
   await map.once('style.load');
   return map;
-}
-
-/** Keeps people near the buildings, because the map is empty beyond them. */
-function boundsAround([west, south, east, north]: PlaceConfig['bbox']): LngLatBounds {
-  return LngLatBounds.fromLngLat(new LngLat(west, south), MARGIN).extend(
-    LngLatBounds.fromLngLat(new LngLat(east, north), MARGIN),
-  );
 }

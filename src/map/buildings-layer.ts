@@ -1,7 +1,6 @@
 import type { ExpressionSpecification, Map } from 'maplibre-gl';
 import type { BuildingCollection } from '../data/buildings';
-import type { Pacing } from '../time/pacing';
-import { riseStart } from '../time/rise';
+import { riseStartProgress, type RiseTiming } from '../time/rise';
 import { eraColor, UNKNOWN_OPACITY } from './eras';
 import { createRiseTracker } from './rise-tracker';
 
@@ -10,14 +9,6 @@ const SOURCE = 'buildings';
 const BUILDING_CREDITS =
   '<a href="https://docs.3dbag.nl/en/copyright/" target="_blank">© 3DBAG by tudelft3d and 3DGI</a> ' +
   '(<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank">CC BY 4.0</a>), BAG / Kadaster';
-
-export interface BuildingsOptions {
-  pacing: Pacing;
-  /** Buildings older than this already stand when the story begins. */
-  startYear: number;
-  /** Time a building takes to rise, as a share of the whole playback. */
-  duration: number;
-}
 
 /**
  * Draws the buildings and returns a function that shows them at a given year.
@@ -28,7 +19,7 @@ export interface BuildingsOptions {
 export function addBuildings(
   map: Map,
   data: BuildingCollection,
-  { pacing, startYear, duration }: BuildingsOptions,
+  timing: RiseTiming,
 ): (year: number) => void {
   map.addSource(SOURCE, {
     type: 'geojson',
@@ -73,16 +64,14 @@ export function addBuildings(
   });
 
   const track = createRiseTracker(
-    data.features.flatMap(({ properties: { id, year, height } }) => {
-      if (year === null) return [];
-      const start = riseStart(id, year);
-      return [{ id, height, start: start < startYear ? -Infinity : pacing.progressAt(start) }];
-    }),
-    duration,
+    data.features.flatMap(({ properties: { id, year, height } }) =>
+      year === null ? [] : [{ id, height, start: riseStartProgress(id, year, timing) }],
+    ),
+    timing.duration,
   );
 
   return (year) =>
-    track(pacing.progressAt(year), (id, rise) =>
+    track(timing.pacing.progressAt(year), (id, rise) =>
       map.setFeatureState({ source: SOURCE, id }, { rise }),
     );
 }
