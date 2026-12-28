@@ -36,22 +36,44 @@ export interface WallProps {
 export type CanalCollection = FeatureCollection<Polygon | MultiPolygon, CanalProps>;
 export type WallCollection = FeatureCollection<Polygon | MultiPolygon, WallProps>;
 
+/** One bridge in public/data/bridges.json, as it is today. */
+export interface Bridge {
+  name: string | null;
+  canal: string;
+  /** Year it appears on the map: that of its canal, because its own is not known. */
+  from: number;
+  /** Rows of piers in the water, from 0 at one bank to 1 at the other. */
+  piers: number[];
+  /** The two sides, both from the same bank to the other, in longitude/latitude. */
+  left: [number, number][];
+  right: [number, number][];
+}
+
 export interface OldCity {
+  bridges: Bridge[];
   canals: CanalCollection;
   wall: WallCollection;
 }
 
 /** The page still works without this, with today's canals, so a failure gives null. */
-export async function loadOldCity(canalsUrl: string, wallUrl: string): Promise<OldCity | null> {
+export async function loadOldCity(
+  canalsUrl: string,
+  wallUrl: string,
+  bridgesUrl: string,
+): Promise<OldCity | null> {
   try {
-    const [canals, wall] = await Promise.all(
-      [canalsUrl, wallUrl].map(async (url) => {
+    const [canals, wall, bridges] = await Promise.all(
+      [canalsUrl, wallUrl, bridgesUrl].map(async (url) => {
         const response = await fetch(url);
         if (!response.ok) throw new Error(`Could not load ${url} (${response.status})`);
         return (await response.json()) as unknown;
       }),
     );
-    return { canals: canals as CanalCollection, wall: wall as WallCollection };
+    return {
+      canals: canals as CanalCollection,
+      wall: wall as WallCollection,
+      bridges: bridges as Bridge[],
+    };
   } catch (error) {
     console.warn('Old canals unavailable, showing the canals of today.', error);
     return null;
