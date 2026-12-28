@@ -45,12 +45,17 @@ export function scaleOpacity(opacity: unknown, factor: number): Opacity | null {
   ) as ExpressionSpecification;
 }
 
+export interface RoadTiming {
+  laidOut: number;
+  firstTram: number;
+  endYear: number;
+  reducedMotion: boolean;
+}
+
 /** Returns a function that fades today's roads as the year goes back. */
 export function createRoadFade(
   map: Map,
-  laidOut: number,
-  endYear: number,
-  reducedMotion: boolean,
+  { laidOut, firstTram, endYear, reducedMotion }: RoadTiming,
 ): (year: number) => void {
   const targets = map.getStyle().layers.flatMap((layer) => roadOpacities(layer));
   for (const { id, property } of targets) {
@@ -58,11 +63,15 @@ export function createRoadFade(
   }
 
   let shown = 1;
+  let railsShown = true;
   return (year) => {
     const visibility = roadVisibility(year, laidOut, endYear);
-    if (visibility === shown) return;
+    const rails = year >= firstTram;
+    if (visibility === shown && rails === railsShown) return;
     shown = visibility;
+    railsShown = rails;
     for (const { id, property, original } of targets) {
+      const visibility = id.includes('rail') && !rails ? 0 : shown;
       map.setPaintProperty(id, property, scaleOpacity(original, visibility) ?? undefined, { validate: false });
     }
   };

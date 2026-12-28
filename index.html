@@ -23,11 +23,49 @@
           <p id="card-use"></p>
           <p id="card-note"></p>
           <button id="card-replay" type="button">Watch it rise</button>
+          <button id="card-street" type="button">Stand here</button>
         </div>
         <button id="card-close" class="icon-button" type="button" aria-label="Close">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
         </button>
       </section>
+      <button id="street-open" class="icon-button" type="button" aria-label="Go down to the street" title="Go down to the street" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="5" r="2.2" />
+          <path d="M8.5 14.5V11a3.5 3.5 0 0 1 7 0v3.5M10.2 13v7.5M13.8 13v7.5" />
+        </svg>
+      </button>
+      <section id="street" aria-label="Street view" hidden>
+        <h2 id="street-title"><span id="street-name" aria-live="polite"></span></h2>
+        <button id="street-close" class="icon-button" type="button" aria-label="Back to the map">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+        </button>
+        <div id="street-foot">
+          <p id="street-hint">Drag to look around, tap to walk</p>
+          <section id="street-tag" aria-live="polite" hidden>
+            <div>
+              <h2 id="street-tag-title"></h2>
+              <p id="street-tag-text"></p>
+              <p id="street-tag-guess">Shape and year are real. The windows are a guess.</p>
+            </div>
+            <button id="street-tag-close" class="icon-button" type="button" aria-label="Close">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+            </button>
+          </section>
+        </div>
+      </section>
+      <section id="events" aria-label="What happened in the city" hidden>
+        <ol id="events-list"></ol>
+        <div id="event-detail" hidden>
+          <p id="event-text"></p>
+          <a id="event-source" target="_blank" rel="noopener">Source</a>
+        </div>
+      </section>
+      <p id="street-credits">
+        <a href="https://docs.3dbag.nl/en/copyright/" target="_blank">© 3DBAG by tudelft3d and 3DGI</a>
+        (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank">CC BY 4.0</a>), BAG
+        and BGT / Kadaster
+      </p>
     </main>
     <section id="controls" aria-label="Time controls">
       <div id="timeline">
@@ -76,8 +114,32 @@
       <ul id="eras"></ul>
       <h3>What you don’t see</h3>
       <p>
-        Only buildings that still stand today are shown. An empty plot in 1750 does not mean nothing
-        stood there. Old building years are often estimates.
+        Only buildings that still stand today are shown, in the shape they have today. An
+        empty plot in 1750 does not mean nothing stood there. Old building years are often estimates.
+      </p>
+      <h3>Canals and the city wall</h3>
+      <p>
+        Before 1612 the Jordaan was farmland. Six of its canals were filled in between 1857 and 1895
+        and became streets. The years come from historical studies. The place and width of those
+        canals and of the wall are estimates, worked out from today’s streets, and most digging
+        years are approximate. Bridges that are gone are not shown. Water in the mist without a
+        known year is always there. Sources:
+        <a href="https://www.theobakker.net/pdf/drooglegging.pdf">T. Bakker on the filled-in canals</a>,
+        <a href="https://amsterdamhistorie.nl/jordaan/kannegieter/hoofdstuk6-2.html">J.Z. Kannegieter on the Jordaan</a>
+        and
+        <a href="https://onsamsterdam.nl/artikelen/de-marnixstraat-begon-als-stadswal">Ons Amsterdam on the wall</a>.
+      </p>
+      <h3>What happened when</h3>
+      <p>
+        While time plays, moments from the history of Amsterdam appear, at least one for every
+        decade. Pause to read more about the latest one and to open its source.
+      </p>
+      <h3>In the street</h3>
+      <p>
+        Down in the street, the shape and roof of each building are measured, and so are the
+        streets, canals, bridges and tree positions. All of them show today’s situation. Windows,
+        doors, colours and the size of the trees are drawn to suit the period, not copied from the
+        real fronts.
       </p>
       <h3>Credits</h3>
       <ul id="credits">
@@ -94,8 +156,12 @@
         <li data-real>
           Building heights, floors and roof types:
           <a href="https://docs.3dbag.nl/en/copyright">© 3DBAG by tudelft3d and 3DGI</a>,
-          <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, simplified here to
-          plain blocks
+          <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, simplified to
+          plain blocks on the map, with their measured roofs in the street view
+        </li>
+        <li data-real>
+          Canals on the map, and streets, canals, bridges and trees in the street view: Basisregistratie Grootschalige
+          Topografie (BGT), Kadaster. Street names: Nationaal Wegenbestand (NWB), Rijkswaterstaat
         </li>
         <li data-real>
           Neighbourhood boundary: <a href="https://www.cbs.nl">CBS</a>,

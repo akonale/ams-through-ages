@@ -1,0 +1,428 @@
+import {
+  DirectionalLight,
+  Fog,
+  Group,
+  HalfFloatType,
+  HemisphereLight,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  NeutralToneMapping,
+  PCFShadowMap,
+  PerspectiveCamera,
+  Plane,
+  Raycaster,
+  RingGeometry,
+  Scene,
+  SphereGeometry,
+  Vector2,
+  Vector3,
+  WebGLRenderer,
+  WebGLRenderTarget,
+  type BufferGeometry,
+} from 'three';
+import type { RiseTiming } from '../time/rise';
+import { fetchUnzipped } from '../data/unzip';
+import { readCell, type Cell, type StreetBuilding } from './cell';
+import { buildEdges, buildGround, buildHouses, LEVEL, startOf } from './geometry';
+import {
+  createEdgeMaterial,
+  createGroundMaterial,
+  createHouseMaterial,
+  createHouseShadowMaterial,
+  createLeafMaterial,
+  createSkyMaterial,
+  createWaterMaterial,
+  MIST,
+  shared,
+  SUN,
+} from './materials';
+import { createTreeGeometry, createTreeTexture, plantTrees } from './trees';
+import type { Spot, StreetIndex } from './walk-map';
+
+export const EYE_HEIGHT = 1.7;
+/** Squares are loaded a little beyond where the mist hides everything. */
+const MIST_END = 250;
+const LOAD_REACH = 230;
+const DROP_REACH = 420;
+const LOADS_AT_ONCE = 4;
+const SHADOW_REACH = 75;
+const WATER_NEAR = 90;
+
+export interface View {
+  spot: Spot;
+  /** Radians, clockwise from north. */
+  heading: number;
+  /** Radians, up is positive. */
+  pitch: number;
+}
+
+export type Hit = { building: StreetBuilding } | { spot: Spot };
+
+interface LoadedCell {
+  group: Group;
+  houses: Mesh | null;
+  water: Mesh | null;
+  trees: Mesh[];
+  cell: Cell;
+}
+
+/** From sharp to light. A slow phone moves down until it runs smoothly. */
+const QUALITY = [
+  { pixels: 2, mirror: true },
+  { pixels: 1.5, mirror: true },
+  { pixels: 1.25, mirror: false },
+  { pixels: 1, mirror: false },
+  { pixels: 0.75, mirror: false },
+];
+const SLOW_FRAME_MS = 30;
+
+export class StreetScene {
+  readonly canvas: HTMLCanvasElement;
+  private readonly renderer: WebGLRenderer;
+  private readonly scene = new Scene();
+  private readonly camera = new PerspectiveCamera(65, 1, 0.1, 700);
+  private readonly mirrorCamera = new PerspectiveCamera();
+  private readonly mirror = new WebGLRenderTarget(512, 512, { type: HalfFloatType, samples: 0 });
+  private readonly sun = new DirectionalLight('#ffe9cc', 3);
+  private readonly marker: Mesh<RingGeometry, MeshBasicMaterial>;
+  private readonly materials = {
+    house: createHouseMaterial(),
+    houseShadow: createHouseShadowMaterial(),
+    ground: createGroundMaterial(),
+    edge: createEdgeMaterial(),
+    water: createWaterMaterial(),
+    leaf: createLeafMaterial(createTreeTexture()),
+  };
+  private readonly treeShapes = [11, 23, 42].map(createTreeGeometry);
+  private readonly cells = new Map<string, LoadedCell | 'loading' | 'failed'>();
+  private readonly available: Set<string>;
+  private readonly raycaster = new Raycaster();
+  private view: View = { spot: [0, 0], heading: 0, pitch: 0 };
+  private covered = 0;
+  private quality = 0;
+  private slowness = 0;
+  private lastFrame = 0;
+  private shadowSpot: Spot = [NaN, NaN];
+  private needsShadow = true;
+  private needsFrame = true;
+
+  constructor(
+    private readonly index: StreetIndex,
+    private readonly dataUrl: string,
+    private readonly timing: RiseTiming,
+    private readonly currentYear: number,
+  ) {
+    this.available = new Set(index.cells.map((cell) => cell.join('-')));
+    this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer.toneMapping = NeutralToneMapping;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.canvas = this.renderer.domElement;
+
+    shared.duration.value = timing.duration;
+    shared.mirror.value = this.mirror.texture;
+    this.scene.background = MIST;
+    this.scene.fog = new Fog(MIST, 45, MIST_END);
+    this.scene.add(new HemisphereLight('#e2eef2', '#b3a793', 2.5));
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.normalBias = 0.06;
+    this.sun.shadow.bias = -0.0006;
+    Object.assign(this.sun.shadow.camera, {
+      left: -SHADOW_REACH,
+      right: SHADOW_REACH,
+      top: SHADOW_REACH,
+      bottom: -SHADOW_REACH,
+      near: 1,
+      far: 320,
+    });
+    this.scene.add(this.sun, this.sun.target);
+
+    const sky = new Mesh(new SphereGeometry(500, 24, 16), createSkyMaterial());
+    sky.frustumCulled = false;
+    sky.renderOrder = 1;
+    this.scene.add(sky);
+
+    this.marker = new Mesh(
+      new RingGeometry(0.34, 0.46, 40).rotateX(-Math.PI / 2),
+      new MeshBasicMaterial({ color: '#ffe066', transparent: true, fog: false, toneMapped: false }),
+    );
+    this.marker.visible = false;
+    this.scene.add(this.marker);
+  }
+
+  /** `covered` is how much of the bottom lies under the time controls. */
+  resize(width: number, height: number, covered = this.covered): void {
+    this.covered = covered;
+    const ratio = Math.min(window.devicePixelRatio || 1, QUALITY[this.quality]!.pixels);
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(width, height, false);
+    this.camera.aspect = width / height;
+    // A tall phone sees less to the sides, so it gets a wider lens.
+    const across = 2 * Math.atan(Math.tan((62 * Math.PI) / 360) / this.camera.aspect);
+    this.camera.fov = Math.min(84, Math.max(58, (across * 180) / Math.PI));
+    // The horizon sits in the middle of what is left, not of the whole screen.
+    this.camera.setViewOffset(width, height, 0, covered / 2, width, height);
+    this.mirror.setSize(Math.round((width * ratio) / 2), Math.round((height * ratio) / 2));
+    this.needsFrame = true;
+  }
+
+  look(view: View): void {
+    this.view = view;
+    this.needsFrame = true;
+    void this.loadAround(view.spot);
+  }
+
+  showTime(progress: number, paved: number): void {
+    if (shared.now.value === progress && shared.paved.value === paved) return;
+    shared.now.value = progress;
+    shared.paved.value = paved;
+    for (const cell of this.loadedCells()) this.showTrees(cell);
+    this.needsFrame = true;
+    this.needsShadow = true;
+  }
+
+  /** Shows a ring on the ground where a tap would go, or hides it. */
+  mark(spot: Spot | null, strength = 1): void {
+    this.marker.visible = spot !== null;
+    if (spot) this.marker.position.set(spot[0], 0.03, -spot[1]);
+    this.marker.material.opacity = strength;
+    this.needsFrame = true;
+  }
+
+  /** What is under a point of the screen, from -1 to 1 on both axes. */
+  pick(x: number, y: number): Hit | null {
+    this.placeCamera();
+    this.raycaster.setFromCamera(new Vector2(x, y), this.camera);
+    this.raycaster.far = MIST_END;
+    const ground = this.raycaster.ray.intersectPlane(
+      new Plane(new Vector3(0, 1, 0), 0),
+      new Vector3(),
+    );
+    const groundDistance = ground?.distanceTo(this.camera.position) ?? Infinity;
+    const loaded = this.loadedCells();
+    const hits = this.raycaster.intersectObjects(
+      loaded.flatMap(({ houses }) => houses ?? []),
+      false,
+    );
+    for (const { object, face, distance } of hits) {
+      if (distance > groundDistance) break;
+      const { cell } = loaded.find(({ houses }) => houses === object)!;
+      const number = (object as Mesh<BufferGeometry>).geometry.getAttribute('look').getW(face!.a);
+      const building = cell.buildings[number]!;
+      if (startOf(building, this.timing) <= shared.now.value) return { building };
+    }
+    return ground && groundDistance < 120 ? { spot: [ground.x, -ground.z] } : null;
+  }
+
+  /** Waits until the squares right around a place are there. */
+  async ready(spot: Spot): Promise<void> {
+    await this.loadAround(spot, 60);
+  }
+
+  /** Draws when something changed. Moving water always asks for a next frame. */
+  render(now: number, animate: boolean): void {
+    const near = this.waterNear();
+    if (!this.needsFrame && !(near && animate)) {
+      this.lastFrame = 0;
+      return;
+    }
+    this.needsFrame = false;
+    shared.time.value = animate ? now / 1000 : 0;
+    this.placeCamera();
+    this.placeSun();
+    const { mirror } = QUALITY[this.quality]!;
+    shared.mirrorAmount.value = near && mirror ? 1 : 0;
+    if (near && mirror) this.drawMirror();
+    this.renderer.render(this.scene, this.camera);
+    this.watchSpeed(now);
+  }
+
+  /** Lets the browser reuse the memory of far squares. */
+  private dropFar([east, north]: Spot): void {
+    const size = this.index.cellSize;
+    for (const [key, loaded] of this.cells) {
+      if (typeof loaded === 'string') continue;
+      const [column, row] = key.split('-').map(Number) as Spot;
+      const distance = Math.hypot((column + 0.5) * size - east, (row + 0.5) * size - north);
+      if (distance < DROP_REACH) continue;
+      this.scene.remove(loaded.group);
+      loaded.group.traverse((part) => {
+        if (part instanceof Mesh && !this.treeShapes.includes(part.geometry)) part.geometry.dispose();
+        if ('dispose' in part && typeof part.dispose === 'function') part.dispose();
+      });
+      this.cells.delete(key);
+    }
+  }
+
+  private loadedCells(): LoadedCell[] {
+    return [...this.cells.values()].filter((cell) => typeof cell !== 'string');
+  }
+
+  private async loadAround([east, north]: Spot, reach = LOAD_REACH): Promise<void> {
+    const size = this.index.cellSize;
+    const wanted: { key: string; distance: number }[] = [];
+    const span = Math.ceil(reach / size);
+    const [column, row] = [Math.floor(east / size), Math.floor(north / size)];
+    for (let c = column - span; c <= column + span; c++) {
+      for (let r = row - span; r <= row + span; r++) {
+        const key = `${c}-${r}`;
+        const dx = Math.max(c * size - east, 0, east - (c + 1) * size);
+        const dy = Math.max(r * size - north, 0, north - (r + 1) * size);
+        const distance = Math.hypot(dx, dy);
+        if (distance > reach || !this.available.has(key) || this.cells.has(key)) continue;
+        wanted.push({ key, distance });
+      }
+    }
+    if (wanted.length === 0) return;
+    wanted.sort((a, b) => a.distance - b.distance);
+    for (const { key } of wanted) this.cells.set(key, 'loading');
+    const queue = wanted.map(({ key }) => key);
+    await Promise.all(
+      Array.from({ length: LOADS_AT_ONCE }, async () => {
+        for (let key = queue.shift(); key; key = queue.shift()) await this.loadCell(key);
+      }),
+    );
+    this.dropFar(this.view.spot);
+  }
+
+  private async loadCell(key: string): Promise<void> {
+    try {
+      const cell = readCell(await fetchUnzipped(`${this.dataUrl}${key}.bin`), this.currentYear);
+      // One square per frame, so walking stays smooth while the next ones arrive.
+      await new Promise((resolve) => setTimeout(resolve));
+      this.cells.set(key, this.addCell(key, cell));
+      this.needsFrame = true;
+      this.needsShadow = true;
+    } catch (error) {
+      console.warn('Street view:', error);
+      this.cells.set(key, 'failed');
+      // A dropped connection may be back later.
+      setTimeout(() => this.cells.get(key) === 'failed' && this.cells.delete(key), 5000);
+    }
+  }
+
+  private addCell(key: string, cell: Cell): LoadedCell {
+    const [column, row] = key.split('-').map(Number) as Spot;
+    const group = new Group();
+    group.position.set(column * this.index.cellSize, 0, -row * this.index.cellSize);
+    const { house, houseShadow, ground, edge, water, leaf } = this.materials;
+
+    const houseGeometry = buildHouses(cell, this.timing);
+    const houses = houseGeometry && new Mesh(houseGeometry, house);
+    if (houses) {
+      houses.castShadow = houses.receiveShadow = true;
+      houses.customDepthMaterial = houseShadow;
+      group.add(houses);
+    }
+    const flat = buildGround(cell);
+    const land = new Mesh(flat.land, ground);
+    land.receiveShadow = true;
+    group.add(land);
+    const pool = flat.water && new Mesh(flat.water, water);
+    if (pool) group.add(pool);
+    const edges = buildEdges(cell);
+    if (edges) {
+      const mesh = new Mesh(edges, edge);
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+    const trees = plantTrees(cell.trees, this.treeShapes, leaf);
+    for (const mesh of trees) mesh.receiveShadow = true;
+    if (trees.length) group.add(...trees);
+    this.scene.add(group);
+    group.updateMatrixWorld(true);
+    const loaded = { group, houses, water: pool, trees, cell };
+    this.showTrees(loaded);
+    return loaded;
+  }
+
+  /** Trees grow with the streets. Their shadows would not, so those wait. */
+  private showTrees({ trees }: LoadedCell): void {
+    for (const mesh of trees) {
+      mesh.visible = shared.paved.value > 0.5;
+      mesh.castShadow = shared.paved.value === 1;
+    }
+  }
+
+  private placeCamera(): void {
+    const { spot, heading, pitch } = this.view;
+    this.camera.position.set(spot[0], EYE_HEIGHT, -spot[1]);
+    this.camera.rotation.set(pitch, -heading, 0, 'YXZ');
+    this.camera.updateMatrixWorld();
+  }
+
+  /** The shadow follows the visitor, in steps, so its edges do not crawl. */
+  private placeSun(): void {
+    const { spot, heading } = this.view;
+    const ahead = SHADOW_REACH * 0.55;
+    const center: Spot = [
+      Math.round((spot[0] + Math.sin(heading) * ahead) / 8) * 8,
+      Math.round((spot[1] + Math.cos(heading) * ahead) / 8) * 8,
+    ];
+    if (center[0] !== this.shadowSpot[0] || center[1] !== this.shadowSpot[1]) {
+      this.shadowSpot = center;
+      this.sun.target.position.set(center[0], 0, -center[1]);
+      this.sun.position.copy(this.sun.target.position).addScaledVector(SUN, 150);
+      this.needsShadow = true;
+    }
+    this.renderer.shadowMap.needsUpdate = this.needsShadow;
+    this.needsShadow = false;
+  }
+
+  private waterNear(): boolean {
+    const [east, north] = this.view.spot;
+    return this.loadedCells().some(({ water, group }) => {
+      const sphere = water?.geometry.boundingSphere;
+      if (!sphere) return false;
+      const dx = group.position.x + sphere.center.x - east;
+      const dz = group.position.z + sphere.center.z + north;
+      return Math.hypot(dx, dz) - sphere.radius < WATER_NEAR;
+    });
+  }
+
+  /** Draws the street upside down, as seen in the canal. */
+  private drawMirror(): void {
+    const { camera, mirrorCamera } = this;
+    const flip = (v: Vector3) => v.set(v.x, 2 * LEVEL.water - v.y, v.z);
+    const forward = camera.getWorldDirection(new Vector3()).add(camera.position);
+    mirrorCamera.position.copy(flip(camera.position.clone()));
+    const up = new Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+    mirrorCamera.up.set(up.x, -up.y, up.z);
+    mirrorCamera.lookAt(flip(forward));
+    mirrorCamera.projectionMatrix.copy(camera.projectionMatrix);
+    mirrorCamera.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
+    mirrorCamera.updateMatrixWorld();
+    shared.mirrorMatrix.value
+      .copy(new Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1))
+      .multiply(mirrorCamera.projectionMatrix)
+      .multiply(mirrorCamera.matrixWorldInverse);
+
+    const pools = this.loadedCells().flatMap(({ water }) => water ?? []);
+    const marked = this.marker.visible;
+    for (const pool of pools) pool.visible = false;
+    this.marker.visible = false;
+    this.renderer.setRenderTarget(this.mirror);
+    this.renderer.clear();
+    this.renderer.render(this.scene, mirrorCamera);
+    this.renderer.setRenderTarget(null);
+    for (const pool of pools) pool.visible = true;
+    this.marker.visible = marked;
+  }
+
+  private watchSpeed(now: number): void {
+    const spent = now - this.lastFrame;
+    const first = this.lastFrame === 0;
+    this.lastFrame = now;
+    // A long pause means the tab was away, not that the phone is slow.
+    if (first || spent > 500) return;
+    this.slowness = Math.max(0, this.slowness + (spent > SLOW_FRAME_MS ? 1 : -1));
+    if (this.slowness < 25 || this.quality === QUALITY.length - 1) return;
+    this.slowness = 0;
+    this.quality++;
+    const { width, height } = this.canvas.getBoundingClientRect();
+    if (width && height) this.resize(width, height);
+  }
+}

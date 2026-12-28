@@ -1,0 +1,255 @@
+import {
+  MercatorCoordinate,
+  type CustomLayerInterface,
+  type CustomRenderMethodInput,
+  type Map,
+} from 'maplibre-gl';
+import type { BuildingCollection } from '../data/buildings';
+import { hash01, riseStartProgress, type RiseTiming } from '../time/rise';
+import { eraColor, UNKNOWN_OPACITY } from './eras';
+import { buildMesh, STRIDE, type Shapes } from './shapes';
+
+/** The same earth as pipeline/shapes.py. */
+const EARTH_CIRCUMFERENCE = 2 * Math.PI * 6378137;
+/** Facts per building sit in a small image, this many buildings to a row. */
+const ROW = 64;
+/** Before the start of the playback: always stands. */
+const ALWAYS = -1;
+
+const VERTEX = /* glsl */ `#version 300 es
+  precision highp float;
+  precision highp sampler2D;
+  layout(location = 0) in vec3 corner;
+  layout(location = 1) in uint building;
+  layout(location = 2) in vec4 normal; // w is 1 on a roof
+  uniform mat4 matrix;
+  uniform vec3 stepSize;
+  uniform float now;
+  uniform float duration;
+  uniform int selected;
+  uniform sampler2D facts; // start, top in metres, colour as one number, own shade
+  out vec3 tint;
+  out float high;
+
+  // From the south-west, like the sun in the street view.
+  const vec3 SUN = vec3(-0.55, -0.48, 0.68);
+
+  // The same curve as riseAtProgress() in src/time/rise.ts.
+  float riseAt(float start) {
+    if (now < start) return 0.0;
+    float time = min(duration, 1.0 - start);
+    if (time <= 0.0) return 1.0;
+    float u = min(1.0, (now - start) / time) - 1.0;
+    return 1.0 + 2.2 * u * u * u + 1.2 * u * u;
+  }
+
+  void main() {
+    int index = int(building);
+    vec4 fact = texelFetch(facts, ivec2(index % ${ROW}, index / ${ROW}), 0);
+    float amount = riseAt(fact.x);
+    if (amount <= 0.0) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
+    }
+    vec3 place = corner * stepSize;
+    // Buildings push up out of the ground, roof first. The small overshoot stretches them.
+    place.z = amount < 1.0 ? max(0.0, place.z - fact.y * (1.0 - amount)) : place.z * amount;
+    gl_Position = matrix * vec4(place, 1.0);
+
+    int packed = int(fact.z);
+    vec3 color = vec3((packed >> 16) & 255, (packed >> 8) & 255, packed & 255) / 255.0;
+    if (index == selected) color = vec3(1.0);
+    float light = 0.66 + 0.44 * max(0.0, dot(normalize(normal.xyz), SUN));
+    tint = color * light * (index == selected ? 1.0 : fact.w);
+    high = place.z;
+  }
+`;
+
+const FRAGMENT = /* glsl */ `#version 300 es
+  precision mediump float;
+  in vec3 tint;
+  in float high;
+  uniform float opacity;
+  out vec4 color;
+  void main() {
+    // A little darker near the street, where less sky is seen.
+    float open = mix(0.8, 1.0, smoothstep(0.0, 7.0, high));
+    color = vec4(min(tint * open, 1.0) * opacity, opacity);
+  }
+`;
+
+export interface ShapesLayer {
+  layer: CustomLayerInterface;
+  /** Shows the buildings at a moment, as playback progress. */
+  setNow(progress: number): void;
+  /** Turns one building white, or none. */
+  select(id: string | null): void;
+}
+
+/**
+ * Draws the real shape of every building. When each building rises is worked
+ * out on the graphics chip, so a frame costs the same in quiet and busy years.
+ */
+export function createShapesLayer(
+  id: string,
+  map: Map,
+  shapes: Shapes,
+  data: BuildingCollection,
+  timing: RiseTiming,
+): ShapesLayer {
+  const byId = new globalThis.Map(data.features.map((f) => [f.properties.id, f.properties]));
+  const known = shapes.ids.map((id) => byId.get(id));
+  const mesh = buildMesh(shapes, (building) => known[building]?.year == null);
+
+  const rows = Math.ceil(shapes.ids.length / ROW);
+  const facts = new Float32Array(rows * ROW * 4);
+  shapes.ids.forEach((id, index) => {
+    const year = known[index]?.year ?? null;
+    const start = year === null ? ALWAYS : riseStartProgress(id, year, timing);
+    facts.set(
+      [
+        Math.max(ALWAYS, start),
+        shapes.tops[index]! * shapes.stepUp,
+        parseInt(eraColor(year).slice(1), 16),
+        // Neighbours of the same period stay apart when they differ a little.
+        0.92 + 0.16 * hash01(`${id} shade`),
+      ],
+      index * 4,
+    );
+  });
+
+  let now = 0;
+  let selected = -1;
+  let draw: ((options: CustomRenderMethodInput) => void) | null = null;
+
+  return {
+    layer: {
+      id,
+      type: 'custom',
+      renderingMode: '3d',
+      onAdd(_, gl) {
+        draw = prepare(gl);
+      },
+      onRemove() {
+        draw = null;
+      },
+      render(_, options) {
+        draw?.(options);
+      },
+    },
+    setNow(progress) {
+      if (progress === now) return;
+      now = progress;
+      map.triggerRepaint();
+    },
+    select(id) {
+      selected = id === null ? -1 : shapes.ids.indexOf(id);
+      map.triggerRepaint();
+    },
+  };
+
+  function prepare(gl: WebGL2RenderingContext): (options: CustomRenderMethodInput) => void {
+    const program = link(gl);
+    const uniform = (name: string) => gl.getUniformLocation(program, name);
+    const at = {
+      matrix: uniform('matrix'),
+      stepSize: uniform('stepSize'),
+      now: uniform('now'),
+      duration: uniform('duration'),
+      selected: uniform('selected'),
+      facts: uniform('facts'),
+      opacity: uniform('opacity'),
+    };
+
+    const corners = gl.createVertexArray();
+    gl.bindVertexArray(corners);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, mesh.vertices, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.SHORT, false, STRIDE, 0);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribIPointer(1, 1, gl.UNSIGNED_SHORT, STRIDE, 6);
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(2, 4, gl.BYTE, true, STRIDE, 8);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.indices, gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+
+    const image = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, image);
+    // The map may have left these on for its own images.
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, ROW, rows, 0, gl.RGBA, gl.FLOAT, facts);
+    for (const side of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) {
+      gl.texParameteri(gl.TEXTURE_2D, side, gl.NEAREST);
+    }
+
+    return ({ defaultProjectionData }) => {
+      gl.useProgram(program);
+      gl.bindVertexArray(corners);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, image);
+      gl.uniformMatrix4fv(at.matrix, false, toScreen(defaultProjectionData.mainMatrix, shapes.origin));
+      gl.uniform3f(at.stepSize, shapes.stepAcross, shapes.stepAcross, shapes.stepUp);
+      gl.uniform1f(at.now, now);
+      gl.uniform1f(at.duration, timing.duration);
+      gl.uniform1i(at.selected, selected);
+      gl.uniform1i(at.facts, 0);
+
+      // North is up here and down on the web map, so fronts turn the other way.
+      gl.enable(gl.CULL_FACE);
+      gl.cullFace(gl.BACK);
+      gl.frontFace(gl.CCW);
+      gl.disable(gl.BLEND);
+      gl.uniform1f(at.opacity, 1);
+      gl.drawElements(gl.TRIANGLES, mesh.solidCount, gl.UNSIGNED_INT, 0);
+
+      const mist = mesh.indices.length - mesh.solidCount;
+      const draw = () => gl.drawElements(gl.TRIANGLES, mist, gl.UNSIGNED_INT, mesh.solidCount * 4);
+      // First only the depth, so walls inside the mist do not add up.
+      gl.colorMask(false, false, false, false);
+      draw();
+      gl.colorMask(true, true, true, true);
+      gl.enable(gl.BLEND);
+      gl.depthFunc(gl.LEQUAL);
+      gl.uniform1f(at.opacity, UNKNOWN_OPACITY);
+      draw();
+      gl.bindVertexArray(null);
+    };
+  }
+}
+
+/** From metres east, north and up of the origin to the screen. */
+export function toScreen(main: ArrayLike<number>, origin: [number, number]): Float32Array {
+  const { x, y } = MercatorCoordinate.fromLngLat(origin);
+  const metre = 1 / (EARTH_CIRCUMFERENCE * Math.cos((origin[1] * Math.PI) / 180));
+  const result = new Float32Array(16);
+  // In double precision until here: the origin is far too precise for the graphics chip.
+  for (let row = 0; row < 4; row++) {
+    result[row] = main[row]! * metre;
+    result[4 + row] = -main[4 + row]! * metre;
+    result[8 + row] = main[8 + row]! * metre;
+    result[12 + row] = main[row]! * x + main[4 + row]! * y + main[12 + row]!;
+  }
+  return result;
+}
+
+function link(gl: WebGL2RenderingContext): WebGLProgram {
+  const program = gl.createProgram();
+  for (const [type, source] of [
+    [gl.VERTEX_SHADER, VERTEX],
+    [gl.FRAGMENT_SHADER, FRAGMENT],
+  ] as const) {
+    const shader = gl.createShader(type)!;
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    gl.attachShader(program, shader);
+  }
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    throw new Error(`Building shapes: ${gl.getProgramInfoLog(program)}`);
+  }
+  return program;
+}

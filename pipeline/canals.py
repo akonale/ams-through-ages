@@ -15,7 +15,7 @@ import shapely
 from pyproj import Transformer
 from shapely.geometry import LineString, Point, mapping, shape
 
-from sources import TO_DUTCH_GRID, fetch_current
+from sources import TO_DUTCH_GRID, fetch_ground
 
 ROOT = Path(__file__).parent.parent
 TO_LNG_LAT = Transformer.from_crs("EPSG:28992", "EPSG:4326", always_xy=True)
@@ -246,7 +246,7 @@ def main() -> None:
     west, south, east, north = place["bbox"]
     bbox = (west - 0.006, south - 0.004, east + 0.006, north + 0.004)
     canals, walls = build(
-        config, buildings, fetch_current("waterdeel", bbox), fetch_current("openbareruimtelabel", bbox)
+        config, buildings, fetch_ground("waterdeel", bbox), fetch_ground("openbareruimtelabel", bbox)
     )
     for name, features in (("canals", canals), ("city-wall", walls)):
         body = ",\n".join(json.dumps(f, ensure_ascii=False, separators=(",", ":")) for f in features)

@@ -23,6 +23,7 @@ Every push to `main` is tested, built and published to GitHub Pages
 | Path | What it does |
 |---|---|
 | `config/place.json` | The place: name, CBS neighbourhood code, bounding box, camera, first year. Change this to switch neighbourhood, then run the pipeline |
+| `config/events.json` | What happened in the city: year, headline, one sentence, and the page that confirms it. Belongs to the place |
 | `src/config.ts` | Other settings: play time, rise time, addresses |
 | `public/data/buildings.geojson` | The buildings, in the format below |
 | `pipeline/` | Python scripts that build that file, and the report they write |
@@ -36,31 +37,106 @@ Every push to `main` is tested, built and published to GitHub Pages
 | `src/sound/sound.ts` | Plays the song along with the clock, and mutes it |
 | `src/map/ground-colors.ts` | Repaints the street map to match the page |
 | `src/map/drift.ts` | Turns the camera slowly while time plays |
-| `src/map/selection.ts` | Finds and highlights a tapped building |
+| `src/map/shapes.ts` | Reads the real walls and roofs and turns them into one mesh |
+| `src/map/shapes-layer.ts` | Draws that mesh on the map with WebGL, rising by year |
+| `src/map/buildings-layer.ts` | Picks the real shapes, or plain blocks when they cannot load |
+| `src/map/selection.ts` | Finds a tapped building |
+| `src/street/connect.ts` | The street view: opening, closing, and where a visitor lands |
+| `src/street/scene.ts` | Draws the street with three.js. Loads only when someone goes down to the street |
+| `src/street/materials.ts` | Shaders for bricks, windows, ground, water and sky |
+| `src/street/walking.ts` | Drag, tap and arrow keys |
+| `src/street/cell.ts`, `geometry.ts` | Read a square of street data and turn it into meshes |
 | `src/ui/` | Timeline, play and mute buttons, tap card, About panel with the credits |
 
 New parts should use `clock.subscribe()`, which passes the new and
 the previous state, and `riseStart()` for the exact moment a building appears.
+
+## Events
+
+`config/events.json` holds at least one event for every decade. Never add one
+from memory: open a page that confirms the year and the facts, and put its
+address in `source`. Headlines have at most 40 characters, because some decades
+last less than a second. In a long decade, keep events a few years apart.
 
 ## Refresh the building data
 
 ```
 pip install -r pipeline/requirements.txt
 python3 pipeline/build.py                  # rewrites the data file and the report
+python3 pipeline/shapes.py                 # rewrites the shapes on the map, run after build.py
+python3 pipeline/street.py                 # rewrites the street view data
+python3 pipeline/canals.py                 # rewrites the canals and the city wall, run after build.py
 python3 -m unittest discover pipeline      # tests of the cleaning rules
 ```
 
 Downloads are kept in `pipeline/cache/`, which is not in git. Delete it to fetch
-fresh data. A first run takes about a minute.
+fresh data. A first run of `build.py` takes about a minute, and of `street.py`
+about ten.
 
 | Source | Gives | Licence |
 |---|---|---|
 | BAG, via `api.pdok.nl` | Outline, year, use, status | Public domain |
 | 3DBAG by tudelft3d and 3DGI, via `api.3dbag.nl` (redirects to `archive.3dbag.nl`) | Height, floors, roof | CC BY 4.0 |
 | CBS neighbourhoods 2025, via `api.pdok.nl` | The boundary of the Jordaan | CC BY 4.0 |
+| BGT, via `api.pdok.nl` | Canals on the map. Streets, canals, bridges and trees in the street view | CC0 |
+| NWB, via `api.pdok.nl` | Street names in the street view | CC0 |
 
 Height is `b3_h_dak_70p - b3_h_maaiveld`. Demolished, planned and never-built
 records are left out.
+
+## Shapes on the map
+
+`public/data/shapes.bin` holds the walls and roofs of every building (3DBAG,
+detail level 2.2), about 1.5 MB. `pipeline/shapes.py` describes and writes the
+format. Corners are rounded to 5 cm. Buildings that 3DBAG has no shape for are
+plain blocks. The shapes are today's: a building keeps them from the year it
+rises, also if its roof was changed later. Its buildings must match
+`buildings.geojson`, and `npm test` checks that.
+
+## Canals and the city wall
+
+`public/data/canals.geojson` holds each canal as polygons, and
+`public/data/city-wall.geojson` the wall of 1613. `src/map/old-city.ts` draws them.
+
+| Property | Notes |
+|---|---|
+| `kind` | `canal` is still water, `filled` is now a street, `moat` is the wider Buitensingel before 1870 |
+| `dug` | Year the water appears, or `null` when no source was found. It then always shows |
+| `filled`, `filledUntil` | Years the filling-in began and ended, or `null` when it is still water |
+| `dugEstimated`, `widthEstimated` | `true` when the year is approximate, or the place and width are worked out |
+| `dugSource`, `filledSource` | Key of the source in `config/canals.json` |
+
+All years are in `config/canals.json`, each with its source. Never add one from
+memory. Today's water is measured (BGT). No open map of the old water was used, so
+these are estimates:
+
+- **Filled-in canals** lie in the middle of the street that replaced them. House
+  fronts there are 28 m apart, exactly as along the canals that still exist, whose
+  water is 13 m wide, so they get 13 m too. Kannegieter calls the Goudsbloemgracht
+  "no more than a ditch". Its 4 m is a guess.
+- **The wall** follows the Marnixstraat, 20 m wide and 5 m high. Its bastions,
+  mills and gates are left out.
+- **The Doorvaart** crosses the line of the wall, so it appears once the wall is gone.
+
+Sources disagree on the Rozengracht: 1889 or 1890. The council was told on 1 August
+1889 that filling would start, and the work was finished in 1895, so it goes slowly
+between those years.
+
+## Street view
+
+`public/data/street/` holds the neighbourhood in squares of 100 m, so a visitor
+only loads what is near. `pipeline/street.py` writes them and `src/street/cell.ts`
+reads them.
+
+| Real | Made up |
+|---|---|
+| Shape, roof, year, floors and use of each building | Windows, doors, bricks and colours, drawn to suit the period |
+| Streets, canals, bridges, tree positions and street names, as they are today | Size and shape of the trees |
+| Which walls stand free, face a street, or touch a neighbour | The meadow before 1612, when the Jordaan was laid out |
+
+Canals that were filled in later, such as the Rozengracht, are shown as today's
+street in every year. A phone that cannot keep up gets fewer pixels and no
+reflections, see `QUALITY` in `src/street/scene.ts`.
 
 ## Sound
 

@@ -9,15 +9,17 @@ const MAX_STEP_SECONDS = 0.1;
 
 /**
  * Turns the camera slowly while time plays. The first touch hands the camera to
- * the visitor, and it stays theirs until they press play again.
+ * the visitor, and it stays theirs until they press play again. It also stops
+ * when something else, such as the street view, covers the map.
  */
-export function connectDrift(map: Map, clock: Clock): void {
+export function connectDrift(map: Map, clock: Clock, isCovered: () => boolean): void {
   let drifting = false;
   let last = 0;
   let elapsed = 0;
 
   const step = (now: number) => {
     if (!drifting) return;
+    if (isCovered()) return stop();
     const seconds = Math.min(MAX_STEP_SECONDS, (now - last) / 1000);
     last = now;
     // Let a running camera move, such as making room for the card, finish first.
@@ -35,7 +37,7 @@ export function connectDrift(map: Map, clock: Clock): void {
   clock.subscribe(({ playing }, previous) => {
     if (playing === previous.playing) return;
     if (!playing) return stop();
-    if (drifting) return;
+    if (drifting || isCovered()) return;
     drifting = true;
     elapsed = 0;
     last = performance.now();

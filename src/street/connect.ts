@@ -1,0 +1,227 @@
+import type { Map as MapLibreMap } from 'maplibre-gl';
+import type { Clock } from '../time/clock';
+import type { RiseTiming } from '../time/rise';
+import { describeBuilding } from '../ui/describe';
+import { find } from '../ui/dom';
+import { connectWalking } from './walking';
+import { fetchUnzipped } from '../data/unzip';
+import type { StreetBuilding } from './cell';
+import type { StreetScene, View } from './scene';
+import { createProjection, nearestRoad, WalkMap, type Spot, type StreetIndex } from './walk-map';
+import './street.css';
+
+export interface StreetOptions {
+  /** Folder with the street view data, ending in a slash. */
+  dataUrl: string;
+  timing: RiseTiming;
+  currentYear: number;
+  reducedMotion: boolean;
+  /** Called when the street view covers the map, and when it uncovers it. */
+  onToggle(open: boolean): void;
+}
+
+export interface Street {
+  /** Stands in front of a place on the map and looks at it. */
+  visit(lngLat: Spot): void;
+}
+
+/** The Jordaan was laid out from 1612. Before that these were meadows. */
+const LAID_OUT = [1610, 1618] as const;
+const FADE_MS = 600;
+const FLY_MS = 1400;
+/** From here a canal house fits on the screen. */
+const STEP_BACK = 11;
+
+interface Loaded {
+  scene: StreetScene;
+  index: StreetIndex;
+  walk: WalkMap;
+  projection: ReturnType<typeof createProjection>;
+}
+
+/** The view from the street: opens over the map and follows the same clock. */
+export function connectStreet(map: MapLibreMap, clock: Clock, options: StreetOptions): Street {
+  const { dataUrl, timing, currentYear, reducedMotion } = options;
+  const section = find('street');
+  const opener = find<HTMLButtonElement>('street-open');
+  const name = find('street-name');
+  const tag = find('street-tag');
+  let loading: Promise<Loaded> | null = null;
+  let open = false;
+  let busy = false;
+  let walking: ReturnType<typeof connectWalking> | null = null;
+
+  // The 3D library is large, so it only loads for people who go down to the street.
+  const load = () => {
+    loading ??= loadStreet(dataUrl, timing, currentYear).catch((error: unknown) => {
+      loading = null;
+      throw error;
+    });
+    return loading;
+  };
+  const warmUp = () => void load().catch(() => undefined);
+  opener.addEventListener('pointerenter', warmUp, { once: true });
+
+  async function enter(target: Spot | null): Promise<void> {
+    if (open || busy) return;
+    busy = true;
+    opener.dataset.busy = '';
+    try {
+      const { scene, index, walk, projection } = await load();
+      const center = map.getCenter();
+      const view = target
+        ? viewOf(projection.toLocal(target), index, walk)
+        : viewAlong(projection.toLocal([center.lng, center.lat]), map.getBearing(), index, walk);
+      if (!view) return;
+      const [lng, lat] = projection.toLngLat(view.spot);
+      const landing = { center: [lng, lat] as Spot, zoom: 19.5, pitch: 70, bearing: degrees(view.heading) };
+      const landed = new Promise((resolve) => {
+        if (reducedMotion) return resolve(null);
+        map.flyTo({ ...landing, duration: FLY_MS, essential: true });
+        setTimeout(resolve, FLY_MS - 250);
+      });
+      scene.showTime(timing.pacing.progressAt(clock.current.year), pavedAt(clock.current.year));
+      scene.look(view);
+      await Promise.all([scene.ready(view.spot), landed]);
+
+      open = true;
+      section.hidden = false;
+      document.body.dataset.street = '';
+      history.pushState({ street: true }, '');
+      if (!section.contains(scene.canvas)) section.prepend(scene.canvas);
+      walking ??= connectWalking(scene, walk, clock, {
+        reducedMotion,
+        onMove: (spot) => {
+          const road = nearestRoad(index.roads, spot);
+          if (road && name.textContent !== road.name) name.textContent = road.name;
+        },
+        onBuilding: showTag,
+      });
+      walking.start(view);
+      section.dataset.shown = '';
+      find('street-close').focus({ preventScroll: true });
+      setTimeout(() => open && options.onToggle(true), reducedMotion ? 0 : FADE_MS);
+    } catch (error) {
+      console.error(error);
+      showTag(null);
+      tellProblem();
+    } finally {
+      busy = false;
+      delete opener.dataset.busy;
+    }
+  }
+
+  async function leave(): Promise<void> {
+    if (!open || !walking) return;
+    open = false;
+    const { spot, heading } = walking.stop();
+    const { projection } = await load();
+    options.onToggle(false);
+    map.jumpTo({ center: projection.toLngLat(spot), zoom: 18.4, pitch: 62, bearing: degrees(heading) });
+    delete section.dataset.shown;
+    delete document.body.dataset.street;
+    showTag(null);
+    opener.focus({ preventScroll: true });
+    if (!reducedMotion) map.easeTo({ zoom: 17.2, pitch: 58, duration: FLY_MS });
+    setTimeout(() => {
+      if (!open) section.hidden = true;
+    }, FADE_MS);
+  }
+
+  function showTag(building: StreetBuilding | null): void {
+    tag.hidden = !building;
+    if (!building) return;
+    const text = describeBuilding(building);
+    find('street-tag-title').textContent = text.title;
+    find('street-tag-text').textContent = [text.size, text.use, text.note].filter(Boolean).join('. ');
+  }
+
+  function tellProblem(): void {
+    opener.dataset.failed = '';
+    opener.title = 'The street view could not be loaded. Tap to try again.';
+    opener.setAttribute('aria-label', opener.title);
+  }
+
+  // Going back in the browser, or on the phone, leaves the street, not the page.
+  const goBack = () => {
+    if (history.state?.street) history.back();
+    else void leave();
+  };
+  addEventListener('popstate', () => void leave());
+  opener.addEventListener('click', () => void enter(null));
+  find('street-close').addEventListener('click', goBack);
+  find('street-tag-close').addEventListener('click', () => showTag(null));
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !open || document.querySelector('dialog[open]')) return;
+    if (tag.hidden) goBack();
+    else showTag(null);
+  });
+  clock.subscribe(({ year }) => {
+    if (!open) return;
+    void load().then(({ scene }) => scene.showTime(timing.pacing.progressAt(year), pavedAt(year)));
+  });
+  opener.hidden = false;
+
+  return { visit: (lngLat) => void enter(lngLat) };
+}
+
+async function loadStreet(dataUrl: string, timing: RiseTiming, currentYear: number): Promise<Loaded> {
+  const [{ StreetScene }, index] = await Promise.all([
+    import('./scene'),
+    fetch(`${dataUrl}index.json`).then((response) => {
+      if (!response.ok) throw new Error(`Could not load the streets (${response.status})`);
+      return response.json() as Promise<StreetIndex>;
+    }),
+  ]);
+  const bits = new Uint8Array(await fetchUnzipped(`${dataUrl}walk.bin`));
+  return {
+    index,
+    scene: new StreetScene(index, dataUrl, timing, currentYear),
+    walk: new WalkMap(bits, index.walk),
+    projection: createProjection(index.toLocal),
+  };
+}
+
+export function pavedAt(year: number): number {
+  const share = (year - LAID_OUT[0]) / (LAID_OUT[1] - LAID_OUT[0]);
+  return Math.min(1, Math.max(0, share));
+}
+
+/** Stands in the nearest street and looks along it, the way the map was facing. */
+export function viewAlong(
+  spot: Spot,
+  bearing: number,
+  index: StreetIndex,
+  walk: WalkMap,
+): View | null {
+  const road = nearestRoad(index.roads, spot);
+  const place = walk.nearest(road?.spot ?? spot);
+  if (!place) return null;
+  if (!road) return { spot: place, heading: radians(bearing), pitch: 0.12 };
+  const facing: Spot = [Math.sin(radians(bearing)), Math.cos(radians(bearing))];
+  const sameWay = road.along[0] * facing[0] + road.along[1] * facing[1] >= 0 ? 1 : -1;
+  return {
+    spot: place,
+    heading: Math.atan2(road.along[0] * sameWay, road.along[1] * sameWay),
+    pitch: 0.12,
+  };
+}
+
+/** Stands across the street from a building and looks at it. */
+export function viewOf(building: Spot, index: StreetIndex, walk: WalkMap): View | null {
+  const road = nearestRoad(index.roads, building);
+  const place = walk.nearest(road?.spot ?? building);
+  if (!place) return null;
+  const away = Math.hypot(place[0] - building[0], place[1] - building[1]) || 1;
+  const back: Spot = [(place[0] - building[0]) / away, (place[1] - building[1]) / away];
+  const steps = walk.clear(place, back[0], back[1], Math.max(0, STEP_BACK - away / 2));
+  const spot: Spot = [place[0] + back[0] * steps, place[1] + back[1] * steps];
+  return {
+    spot,
+    heading: Math.atan2(building[0] - spot[0], building[1] - spot[1]),
+    pitch: 0.24,
+  };
+}
+
+const radians = (degrees_: number) => (degrees_ * Math.PI) / 180;
+const degrees = (radians_: number) => (radians_ * 180) / Math.PI;
