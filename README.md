@@ -31,10 +31,22 @@ Every push to `main` is tested, built and published to GitHub Pages
 | `src/time/pacing.ts` | Gives busy decades more playing time |
 | `src/time/rise.ts` | When each building starts to rise, and how |
 | `src/map/` | Ground map, building layer, era colours |
-| `src/ui/` | Play button, slider, notices |
+| `src/sound/score.ts` | Writes the song in advance: which note, when, how loud |
+| `src/sound/instruments.ts` | The four voices, from low harp (old) to glass bells (new) |
+| `src/sound/sound.ts` | Plays the song along with the clock, and mutes it |
+| `src/ui/` | Play button, slider, mute button, notices |
 
-New parts such as sound should use `clock.subscribe()`, which passes the new and
+New parts should use `clock.subscribe()`, which passes the new and
 the previous state, and `riseStart()` for the exact moment a building appears.
+
+## Sound
+
+Every building with a known year has a note. The year sets the pitch range and
+the voice, the id picks the note in that range, and the building's volume sets
+the loudness. Notes fall on the nearest beat, so they can be up to a tenth of a
+second away from their building. In busy years, buildings that rise on the same
+beat share notes. To change the mood, edit `INSTRUMENTS` in
+`src/sound/instruments.ts`.
 
 ## Building data
 
