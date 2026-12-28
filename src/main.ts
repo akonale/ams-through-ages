@@ -13,12 +13,15 @@ import { loadBuildings } from './data/buildings';
 import { addBuildings } from './map/buildings-layer';
 import { createMap } from './map/create-map';
 import { loadGround } from './map/ground';
+import { writeScore } from './sound/score';
+import { Sound } from './sound/sound';
 import { Clock } from './time/clock';
 import { createPacing } from './time/pacing';
 import { riseStart } from './time/rise';
 import { connectAbout } from './ui/about';
 import { connectCard } from './ui/card';
 import { connectControls, showNotice } from './ui/controls';
+import { connectMute, readMuted } from './ui/mute';
 
 async function start(): Promise<void> {
   document.title = `${PLACE.name} through time`;
@@ -42,8 +45,9 @@ async function start(): Promise<void> {
     year === null ? [] : [{ id, year }],
   );
   const years = dated.map(({ year }) => year);
+  const pacing = createPacing(years, PLACE.startYear, CLOCK_END);
   const clock = new Clock({
-    pacing: createPacing(years, PLACE.startYear, CLOCK_END),
+    pacing,
     startYear: PLACE.startYear,
     endYear: CLOCK_END,
     playSeconds: PLAY_SECONDS,
@@ -57,6 +61,16 @@ async function start(): Promise<void> {
     starts: dated.map(({ id, year }) => riseStart(id, year)),
   });
   connectCard(map, buildings, clock, { startYear: PLACE.startYear, riseYears });
+
+  const score = writeScore(buildings, {
+    pacing,
+    playSeconds: PLAY_SECONDS,
+    startYear: PLACE.startYear,
+    endYear: END_YEAR,
+    bbox: PLACE.bbox,
+    bearing: PLACE.camera.bearing,
+  });
+  connectMute(new Sound(clock, score, { pacing, playSeconds: PLAY_SECONDS, muted: readMuted() }));
 }
 
 start().catch((error: unknown) => {
