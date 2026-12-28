@@ -11,11 +11,11 @@ export function hash01(id: string): number {
 /**
  * The moment a building starts to rise, as a fractional year.
  *
- * Old dates are often rounded estimates and bunch up on round years, so those
- * starts spread over two years. All others stay inside their own year.
+ * Old dates are often estimates and bunch up on years ending in 0 or 5 (1905
+ * alone has hundreds), so those starts spread over two years. All others stay inside their own year.
  */
 export function riseStart(id: string, year: number): number {
-  return year + hash01(id) * (year % 10 === 0 ? 2 : 0.9);
+  return year + hash01(id) * (year % 5 === 0 ? 2 : 0.9);
 }
 
 /**

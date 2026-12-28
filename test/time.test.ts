@@ -6,9 +6,11 @@ describe('rising', () => {
   it('starts in the construction year, or within two years for round dates', () => {
     for (let i = 0; i < 500; i++) {
       expect(Math.floor(riseStart(`b${i}`, 1893))).toBe(1893);
-      const start = riseStart(`b${i}`, 1750);
-      expect(start).toBeGreaterThanOrEqual(1750);
-      expect(start).toBeLessThan(1752);
+      for (const year of [1750, 1905]) {
+        const start = riseStart(`b${i}`, year);
+        expect(start).toBeGreaterThanOrEqual(year);
+        expect(start).toBeLessThan(year + 2);
+      }
     }
   });
 
