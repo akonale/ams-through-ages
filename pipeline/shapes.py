@@ -17,8 +17,9 @@ import shapely
 from pyproj import Transformer
 from shapely.geometry import shape as to_geometry
 
+import landmarks
 from sources import fetch_neighbourhood, fetch_solids
-from street_geometry import ROOF, Surface, building_surfaces, cross, polygons, triangulate
+from street_geometry import CROWN, ROOF, Surface, building_surfaces, cross, polygons, triangulate
 
 ROOT = Path(__file__).parent.parent
 PLACE = ROOT / "config" / "place.json"
@@ -97,6 +98,9 @@ def collect(features: list[dict], solids: dict[str, dict], origin) -> tuple[list
             outline = to_geometry(feature["geometry"])
             outline = shapely.transform(outline, lambda points: to_local(points, origin))
             surfaces = block(outline, props["height"])
+        elif props["id"] in landmarks.CROWNS:
+            size = landmarks.CROWNS[props["id"]]
+            surfaces += landmarks.crown(surfaces, size["from"], size["to"])
         found.append(surfaces)
     return found, blocks
 
@@ -110,7 +114,7 @@ def write(path: Path, features: list[dict], buildings: list[list], origin) -> in
         for part, (points, faces) in packed:
             corners.append(points)
             triangles.append(faces)
-            surfaces.append((len(points), len(faces), int(part.facade == ROOF), number))
+            surfaces.append((len(points), len(faces), {ROOF: 1, CROWN: 2}.get(part.facade, 0), number))
 
     corners = np.vstack(corners)
     if np.abs(corners).max() > 32767:

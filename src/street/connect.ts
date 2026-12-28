@@ -147,7 +147,10 @@ export function connectStreet(map: MapLibreMap, clock: Clock, options: StreetOpt
     if (!building) return;
     const text = describeBuilding(building);
     find('street-tag-title').textContent = text.title;
-    find('street-tag-text').textContent = [text.size, text.use, text.note].filter(Boolean).join('. ');
+    find('street-tag-text').textContent = [text.size, text.use, text.note]
+      .filter(Boolean)
+      .map((part) => part.replace(/\.$/, ''))
+      .join('. ');
   }
 
   function tellProblem(): void {

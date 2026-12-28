@@ -13,6 +13,7 @@ from pathlib import Path
 
 from shapely.geometry import shape as to_geometry
 
+import landmarks
 from sources import fetch_buildings, fetch_neighbourhood, fetch_shapes
 from transform import is_standing, round_coordinates, to_properties
 
@@ -33,7 +34,8 @@ def build(place: dict, current_year: int) -> tuple[list[dict], Counter]:
         bag = record["properties"]
         # A point inside the outline decides, so each building is in one
         # neighbourhood only, also when it touches the boundary.
-        if not boundary.contains(to_geometry(record["geometry"]).representative_point()):
+        inside = boundary.contains(to_geometry(record["geometry"]).representative_point())
+        if not inside and bag["identificatie"] not in landmarks.IDS:
             continue
         if not is_standing(bag):
             left_out[bag["status"]] += 1
@@ -41,7 +43,9 @@ def build(place: dict, current_year: int) -> tuple[list[dict], Counter]:
         geometry = record["geometry"]
         features[bag["identificatie"]] = {
             "type": "Feature",
-            "properties": to_properties(bag, shapes.get(bag["identificatie"]), current_year),
+            "properties": to_properties(
+                bag, shapes.get(bag["identificatie"]), current_year, landmarks.YEARS
+            ),
             "geometry": {
                 "type": geometry["type"],
                 "coordinates": round_coordinates(geometry["coordinates"]),
