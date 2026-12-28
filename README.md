@@ -26,7 +26,8 @@ Every push to `main` is tested, built and published to GitHub Pages
 | `config/events.json` | What happened in the city: year, headline, one sentence, and the page that confirms it. Belongs to the place |
 | `src/config.ts` | Other settings: play time, rise time, addresses |
 | `public/data/buildings.geojson` | The buildings, in the format below |
-| `pipeline/` | Python scripts that build that file, and the report they write |
+| `public/data/addresses.json` | Building id to address, for the tap card. Buildings without a registered address, such as sheds, are not in it |
+| `pipeline/` | Python scripts that build these files, and the report they write |
 | `src/data/` | Loads and checks the building file |
 | `src/time/clock.ts` | The one source of time. Map, controls and sound subscribe to it |
 | `src/time/pacing.ts` | Gives busy periods more playing time |
@@ -65,6 +66,7 @@ last less than a second. In a long decade, keep events a few years apart.
 ```
 pip install -r pipeline/requirements.txt
 python3 pipeline/build.py                  # rewrites the data file and the report
+python3 pipeline/addresses.py              # rewrites the addresses, run after build.py
 python3 pipeline/shapes.py                 # rewrites the shapes on the map, run after build.py
 python3 pipeline/street.py                 # rewrites the street view data
 python3 pipeline/canals.py                 # rewrites the canals and the city wall, run after build.py
@@ -78,7 +80,7 @@ about ten.
 
 | Source | Gives | Licence |
 |---|---|---|
-| BAG, via `api.pdok.nl` | Outline, year, use, status | Public domain |
+| BAG, via `api.pdok.nl` | Outline, year, use, status, address | Public domain |
 | 3DBAG by tudelft3d and 3DGI, via `api.3dbag.nl` (redirects to `archive.3dbag.nl`) | Height, floors, roof | CC BY 4.0 |
 | CBS neighbourhoods 2025, via `api.pdok.nl` | The boundary of the Jordaan | CC BY 4.0 |
 | BGT, via `api.pdok.nl` | Canals and bridges on the map. Streets, canals, bridges and trees in the street view | CC0 |
