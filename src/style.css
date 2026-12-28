@@ -72,7 +72,7 @@ header p {
 
 #controls {
   display: grid;
-  grid-template-columns: auto auto 1fr;
+  grid-template-columns: auto auto 1fr auto;
   align-items: center;
   gap: 14px;
   padding: 10px calc(16px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom))
@@ -119,6 +119,26 @@ header p {
   margin: 0;
   accent-color: var(--accent);
   touch-action: none;
+}
+
+#mute {
+  width: 44px;
+  height: 44px;
+  padding: 10px;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+#mute svg {
+  display: block;
+  fill: currentColor;
+}
+
+#mute[aria-pressed='true'] .icon-sound,
+#mute[aria-pressed='false'] .icon-muted {
+  display: none;
 }
 
 :focus-visible {

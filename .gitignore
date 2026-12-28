@@ -2,3 +2,8 @@ node_modules
 dist
 *.log
 .DS_Store
+
+# Building data pipeline: downloads and Python leftovers
+pipeline/cache/
+__pycache__/
+.venv/

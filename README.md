@@ -3,7 +3,8 @@
 A Dutch neighbourhood that builds itself. Press play and about 400 years pass in
 60 seconds, with each surviving building rising in the year it was built.
 
-**Status:** first milestone. The 50 buildings are made up, and the page says so.
+The buildings are real: every building in the Jordaan that still stands today,
+from open Dutch registers. See `pipeline/report.md` for the counts.
 
 ## Run it
 
@@ -12,26 +13,60 @@ npm install
 npm run dev      # local page
 npm test         # unit tests, and a format check of the building data
 npm run build    # type check, then a static site in dist/
-npm run sample   # rewrite the made-up sample
 ```
+
+Every push to `main` is tested, built and published to GitHub Pages
+(`.github/workflows/pages.yml`).
 
 ## Where things live
 
 | Path | What it does |
 |---|---|
-| `config/place.json` | The place: name, bounding box, camera, first year. Change this to switch neighbourhood |
+| `config/place.json` | The place: name, CBS neighbourhood code, bounding box, camera, first year. Change this to switch neighbourhood, then run the pipeline |
 | `src/config.ts` | Other settings: play time, rise time, addresses |
 | `public/data/buildings.geojson` | The buildings, in the format below |
-| `scripts/make-sample.mjs` | Writes the made-up sample |
+| `pipeline/` | Python scripts that build that file, and the report they write |
 | `src/data/` | Loads and checks the building file |
 | `src/time/clock.ts` | The one source of time. Map, controls and sound subscribe to it |
 | `src/time/pacing.ts` | Gives busy periods more playing time |
 | `src/time/rise.ts` | When each building starts to rise, and how |
 | `src/map/` | Ground map, building layer, era colours, roads that fade back in time |
-| `src/ui/` | Play button, slider, notices |
+| `src/sound/score.ts` | Writes the song in advance: which note, when, how loud |
+| `src/sound/instruments.ts` | The four voices, from low harp (old) to glass bells (new) |
+| `src/sound/sound.ts` | Plays the song along with the clock, and mutes it |
+| `src/ui/` | Play button, slider, mute button, notices |
 
-New parts such as sound should use `clock.subscribe()`, which passes the new and
+New parts should use `clock.subscribe()`, which passes the new and
 the previous state, and `riseStart()` for the exact moment a building appears.
+
+## Refresh the building data
+
+```
+pip install -r pipeline/requirements.txt
+python3 pipeline/build.py                  # rewrites the data file and the report
+python3 -m unittest discover pipeline      # tests of the cleaning rules
+```
+
+Downloads are kept in `pipeline/cache/`, which is not in git. Delete it to fetch
+fresh data. A first run takes about a minute.
+
+| Source | Gives | Licence |
+|---|---|---|
+| BAG, via `api.pdok.nl` | Outline, year, use, status | Public domain |
+| 3DBAG by tudelft3d and 3DGI, via `api.3dbag.nl` (redirects to `archive.3dbag.nl`) | Height, floors, roof | CC BY 4.0 |
+| CBS neighbourhoods 2025, via `api.pdok.nl` | The boundary of the Jordaan | CC BY 4.0 |
+
+Height is `b3_h_dak_70p - b3_h_maaiveld`. Demolished, planned and never-built
+records are left out.
+
+## Sound
+
+Every building with a known year has a note. The year sets the pitch range and
+the voice, the id picks the note in that range, and the building's volume sets
+the loudness. Notes fall on the nearest beat, so they can be up to a tenth of a
+second away from their building. In busy years, buildings that rise on the same
+beat share notes. To change the mood, edit `INSTRUMENTS` in
+`src/sound/instruments.ts`.
 
 ## Building data
 
@@ -50,8 +85,8 @@ A GeoJSON `FeatureCollection` of polygons in longitude/latitude. Each feature ha
 
 Years before 1200 or after today are stand-ins (1005, 9999) and count as unknown.
 
-The sample file also has `"sample": true` at the top level, which shows the "made
-up" label. Real data must leave it out.
+A made-up file must have `"sample": true` at the top level, which shows the "made
+up" label. Real data leaves it out.
 
 ## Ground map
 
