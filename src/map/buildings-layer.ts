@@ -1,5 +1,6 @@
 import type { ExpressionSpecification, Map } from 'maplibre-gl';
 import type { BuildingCollection } from '../data/buildings';
+import { buildingAttribution } from './credits';
 import { riseAmount, riseStart } from '../time/rise';
 import { eraColor, UNKNOWN_OPACITY } from './eras';
 
@@ -27,6 +28,7 @@ export function addBuildings(
   map.addSource(SOURCE, {
     type: 'geojson',
     promoteId: 'id',
+    attribution: buildingAttribution(data.sample),
     data: {
       type: 'FeatureCollection',
       features: data.features.map((feature) => ({

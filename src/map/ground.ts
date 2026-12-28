@@ -1,4 +1,5 @@
 import type { StyleSpecification } from 'maplibre-gl';
+import { GROUND_COLORS, recolorGround } from './ground-colors';
 
 export interface Ground {
   style: StyleSpecification;
@@ -9,7 +10,7 @@ export interface Ground {
 const PLAIN_STYLE: StyleSpecification = {
   version: 8,
   sources: {},
-  layers: [{ id: 'plain', type: 'background', paint: { 'background-color': '#eee9df' } }],
+  layers: [{ id: 'plain', type: 'background', paint: { 'background-color': GROUND_COLORS.land } }],
 };
 
 /**
@@ -20,7 +21,8 @@ export async function loadGround(url: string): Promise<Ground> {
   try {
     const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
     if (!response.ok) throw new Error(`Ground map answered ${response.status}`);
-    return { style: withoutBuildings((await response.json()) as StyleSpecification), real: true };
+    const style = (await response.json()) as StyleSpecification;
+    return { style: recolorGround(withoutBuildings(style)), real: true };
   } catch (error) {
     console.warn('Ground map unavailable, using a plain background.', error);
     return { style: PLAIN_STYLE, real: false };
