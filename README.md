@@ -36,6 +36,8 @@ Every push to `main` is tested, built and published to GitHub Pages
 | `src/sound/instruments.ts` | The four voices, from low harp (old) to glass bells (new) |
 | `src/sound/sound.ts` | Plays the song along with the clock, and mutes it |
 | `src/map/ground-colors.ts` | Repaints the street map to match the page |
+| `config/trams.json` | Tram lines: colours, routes and dates, with sources |
+| `src/map/trams.ts`, `tram-signs.ts` | Draws the tram lines and their stop signs by year |
 | `src/map/drift.ts` | Turns the camera slowly while time plays |
 | `src/map/shapes.ts` | Reads the real walls and roofs and turns them into one mesh |
 | `src/map/shapes-layer.ts` | Draws that mesh on the map with WebGL, rising by year |
@@ -66,6 +68,7 @@ python3 pipeline/build.py                  # rewrites the data file and the repo
 python3 pipeline/shapes.py                 # rewrites the shapes on the map, run after build.py
 python3 pipeline/street.py                 # rewrites the street view data
 python3 pipeline/canals.py                 # rewrites the canals and the city wall, run after build.py
+python3 pipeline/trams.py                  # rewrites the tram lines
 python3 -m unittest discover pipeline      # tests of the cleaning rules
 ```
 
@@ -78,7 +81,7 @@ about ten.
 | BAG, via `api.pdok.nl` | Outline, year, use, status | Public domain |
 | 3DBAG by tudelft3d and 3DGI, via `api.3dbag.nl` (redirects to `archive.3dbag.nl`) | Height, floors, roof | CC BY 4.0 |
 | CBS neighbourhoods 2025, via `api.pdok.nl` | The boundary of the Jordaan | CC BY 4.0 |
-| BGT, via `api.pdok.nl` | Canals on the map. Streets, canals, bridges and trees in the street view | CC0 |
+| BGT, via `api.pdok.nl` | Canals and tram tracks on the map. Streets, canals, bridges and trees in the street view | CC0 |
 | NWB, via `api.pdok.nl` | Street names in the street view | CC0 |
 
 Height is `b3_h_dak_70p - b3_h_maaiveld`. Demolished, planned and never-built
@@ -122,6 +125,26 @@ these are estimates:
 Sources disagree on the Rozengracht: 1889 or 1890. The council was told on 1 August
 1889 that filling would start, and the work was finished in 1895, so it goes slowly
 between those years.
+
+## Trams
+
+`config/trams.json` holds every tram line through the area: its colours, its routes
+and their dates, each with a source. Never add one from memory.
+`pipeline/trams.py` turns it into `public/data/trams.geojson`, with a lane for each
+line next to the others of those years. `src/map/trams.ts` draws them.
+
+- A route is a list of pieces of track, named in `PIECES` in `pipeline/trams.py`.
+- Changes shorter than a year are left out before 2018, and so are the extra trams
+  that ran only on match days.
+- The tracks are today's (BGT), also for lines that are gone. The Westerstraat has
+  none any more, so line 20 follows the middle of that street.
+- A line without a colour in the file is grey: horse trams, the tram to Haarlem,
+  years before 1903, and line 19, whose colours were not found.
+- `yearEstimated` marks a guess: when line 7 got its white stripes. Lines 16 and 17
+  swapped colours somewhere in 1914, drawn here from 1 January.
+- `closed` marks tracks without trams because of works, drawn as a broken line.
+- The works on the Rozengracht should end on 28 February 2027. Lines 5, 12, 13, 17
+  and 19 then change again, so the file needs an update.
 
 ## Street view
 

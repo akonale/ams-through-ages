@@ -32,6 +32,7 @@ export const GROUND_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 export const BUILDINGS_URL = `${import.meta.env.BASE_URL}data/buildings.geojson`;
 export const CANALS_URL = `${import.meta.env.BASE_URL}data/canals.geojson`;
 export const WALL_URL = `${import.meta.env.BASE_URL}data/city-wall.geojson`;
+export const TRAMS_URL = `${import.meta.env.BASE_URL}data/trams.geojson`;
 /** Real walls and roofs for the map. */
 export const SHAPES_URL = `${import.meta.env.BASE_URL}data/shapes.bin`;
 /** Folder with the squares of the street view. */
