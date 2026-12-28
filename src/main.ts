@@ -1,6 +1,7 @@
 import '@fontsource-variable/gabarito';
 import './style.css';
 import {
+  ADDRESSES_URL,
   BRIDGES_URL,
   BUILDINGS_URL,
   CANALS_URL,
@@ -14,6 +15,7 @@ import {
   STREET_URL,
   WALL_URL,
 } from './config';
+import { loadAddresses } from './data/addresses';
 import { loadBuildings } from './data/buildings';
 import { loadOldCity } from './data/canals';
 import { EVENTS } from './data/events';
@@ -120,7 +122,18 @@ async function start(): Promise<void> {
   connectEvents(clock, EVENTS, CLOCK_END);
   connectImmersion(map, clock);
   if (!reducedMotion) connectDrift(map, clock, () => mapCovered);
-  const card = connectCard(map, buildings, clock, rising, view.select, street.visit, shapes);
+  // Nothing waits for the addresses: the card shows them once they are in.
+  const addresses = loadAddresses(ADDRESSES_URL);
+  const card = connectCard(
+    map,
+    buildings,
+    clock,
+    rising,
+    view.select,
+    street.visit,
+    shapes,
+    addresses,
+  );
   landmarks.onTap(card.open);
 
   const score = writeScore(buildings, {

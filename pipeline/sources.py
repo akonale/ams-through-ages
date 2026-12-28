@@ -22,6 +22,7 @@ CACHE = Path(__file__).parent / "cache"
 
 NEIGHBOURHOODS = "https://api.pdok.nl/cbs/wijken-en-buurten-2025/ogc/v1/collections/wijken/items"
 BAG = "https://api.pdok.nl/kadaster/bag/ogc/v2/collections/pand/items"
+BAG_UNITS = "https://api.pdok.nl/kadaster/bag/ogc/v2/collections/verblijfsobject/items"
 BGT = "https://api.pdok.nl/lv/bgt/ogc/v1/collections"
 BAG3D = "https://api.3dbag.nl/collections/pand/items"
 BAG3D_PREFIX = "NL.IMBAG.Pand."
@@ -99,6 +100,11 @@ def fetch_neighbourhood(code: str, bbox) -> dict:
 def fetch_buildings(bbox) -> list[dict]:
     """BAG buildings: outline, year, use and status."""
     return get_all_pages(_query(BAG, bbox, f="json", limit=1000))
+
+
+def fetch_units(bbox) -> list[dict]:
+    """BAG homes, shops and offices, each with its address and its buildings."""
+    return get_all_pages(_query(BAG_UNITS, bbox, f="json", limit=1000))
 
 
 def _shape_pages(bbox):

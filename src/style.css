@@ -525,6 +525,10 @@ header p {
   margin: 4px 0 0;
 }
 
+#card #card-address {
+  font-weight: 600;
+}
+
 #card #card-note {
   color: var(--ink-soft);
   font-size: 0.9375rem;
