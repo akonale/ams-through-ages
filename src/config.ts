@@ -5,6 +5,8 @@ type LngLat = [number, number];
 export interface PlaceConfig {
   name: string;
   city: string;
+  /** CBS "wijk" code. The data pipeline keeps the buildings inside it. */
+  neighbourhoodCode: string;
   /** west, south, east, north in longitude/latitude */
   bbox: [number, number, number, number];
   camera: { center: LngLat; zoom: number; pitch: number; bearing: number };

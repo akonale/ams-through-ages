@@ -88,42 +88,38 @@ svg {
 header {
   position: absolute;
   z-index: 1;
-  top: calc(14px + env(safe-area-inset-top));
-  left: calc(16px + env(safe-area-inset-left));
-  max-width: calc(100% - 90px);
+  top: calc(10px + env(safe-area-inset-top));
+  left: calc(10px + env(safe-area-inset-left));
+  max-width: calc(100% - 74px);
+  padding: 9px 14px 10px;
+  border-radius: 14px;
+  background: var(--panel);
   pointer-events: none;
 }
 
 h1 {
   margin: 0;
-  font-size: 1.75rem;
+  font-size: 1.5rem;
   font-weight: 800;
   line-height: 1.05;
 }
 
-h1,
 header p {
-  text-shadow:
-    0 0 5px var(--panel),
-    0 0 10px var(--panel);
-}
-
-header p {
-  margin: 4px 0 0;
+  margin: 3px 0 0;
   font-weight: 500;
 }
 
 #notices {
   display: grid;
   justify-items: start;
-  gap: 6px;
-  margin: 10px 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
   font-size: 0.875rem;
 }
 
 #notices li {
+  margin-top: 8px;
   padding: 3px 10px;
   border-radius: 8px;
   background: var(--ink);
@@ -471,7 +467,7 @@ header p {
 /* A phone on its side is short: the title gives way to the card. */
 @media (max-height: 480px) {
   h1 {
-    font-size: 1.35rem;
+    font-size: 1.25rem;
   }
 
   #stage:has(#card:not([hidden])) header {

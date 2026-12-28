@@ -1,11 +1,13 @@
 import type { ExpressionSpecification, Map } from 'maplibre-gl';
 import type { BuildingCollection } from '../data/buildings';
-import { buildingAttribution } from './credits';
 import { riseAmount, riseStart } from '../time/rise';
 import { eraColor, UNKNOWN_OPACITY } from './eras';
 
 export const BUILDINGS_LAYER = 'buildings';
 const SOURCE = 'buildings';
+const BUILDING_CREDITS =
+  '<a href="https://docs.3dbag.nl/en/copyright/" target="_blank">© 3DBAG by tudelft3d and 3DGI</a> ' +
+  '(<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank">CC BY 4.0</a>), BAG / Kadaster';
 
 interface Rising {
   id: string;
@@ -28,7 +30,8 @@ export function addBuildings(
   map.addSource(SOURCE, {
     type: 'geojson',
     promoteId: 'id',
-    attribution: buildingAttribution(data.sample),
+    // Required by the 3DBAG licence (CC BY 4.0), so it shows on the map itself.
+    attribution: BUILDING_CREDITS,
     data: {
       type: 'FeatureCollection',
       features: data.features.map((feature) => ({
