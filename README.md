@@ -25,9 +25,9 @@ npm run sample   # rewrite the made-up sample
 | `scripts/make-sample.mjs` | Writes the made-up sample |
 | `src/data/` | Loads and checks the building file |
 | `src/time/clock.ts` | The one source of time. Map, controls and sound subscribe to it |
-| `src/time/pacing.ts` | Gives busy decades more playing time |
+| `src/time/pacing.ts` | Gives busy periods more playing time |
 | `src/time/rise.ts` | When each building starts to rise, and how |
-| `src/map/` | Ground map, building layer, era colours |
+| `src/map/` | Ground map, building layer, era colours, roads that fade back in time |
 | `src/ui/` | Play button, slider, notices |
 
 New parts such as sound should use `clock.subscribe()`, which passes the new and

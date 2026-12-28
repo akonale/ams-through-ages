@@ -1,4 +1,6 @@
-const BUCKET_YEARS = 10;
+const BUCKET_YEARS = 5;
+/** Share of the playing time that is spread evenly over all years. */
+const EVEN_SHARE = 0.3;
 
 /** Converts between playback progress (0 to 1) and the year. */
 export interface Pacing {
@@ -7,9 +9,9 @@ export interface Pacing {
 }
 
 /**
- * Gives busy decades more of the playing time than quiet ones. Every decade
- * keeps a minimum share, so time never jumps. The square root stops one huge
- * building boom from taking over the whole minute.
+ * Gives busy periods more of the playing time than quiet ones. Part of the time
+ * is spread evenly over the years, so no period flashes by. The square root
+ * stops one huge building boom from taking over the whole minute.
  */
 export function createPacing(years: number[], startYear: number, endYear: number): Pacing {
   const edges: number[] = [];
@@ -23,10 +25,15 @@ export function createPacing(years: number[], startYear: number, endYear: number
     counts[i]!++;
   }
 
+  const spans = counts.map((_, i) => (edges[i + 1]! - edges[i]!) / (endYear - startYear));
+  const busy = smooth(counts).map((count, i) => spans[i]! * Math.sqrt(count));
+  const totalBusy = busy.reduce((sum, value) => sum + value, 0);
+  const evenShare = totalBusy > 0 ? EVEN_SHARE : 1;
+
   const cumulative = [0];
-  counts.forEach((count, i) => {
-    const span = (edges[i + 1]! - edges[i]!) / BUCKET_YEARS;
-    cumulative.push(cumulative[i]! + span * (1 + Math.sqrt(count)));
+  busy.forEach((value, i) => {
+    const busyShare = totalBusy > 0 ? value / totalBusy : 0;
+    cumulative.push(cumulative[i]! + evenShare * spans[i]! + (1 - evenShare) * busyShare);
   });
   const total = cumulative.at(-1)!;
 
@@ -34,6 +41,15 @@ export function createPacing(years: number[], startYear: number, endYear: number
     yearAt: (progress) => interpolate(cumulative, edges, clamp(progress, 0, 1) * total),
     progressAt: (year) => interpolate(edges, cumulative, clamp(year, startYear, endYear)) / total,
   };
+}
+
+/** Blends each value with its neighbours, so the speed changes gradually. */
+function smooth(values: number[]): number[] {
+  return values.map((value, i) => {
+    const before = values[i - 1] ?? value;
+    const after = values[i + 1] ?? value;
+    return (before + 2 * value + after) / 4;
+  });
 }
 
 function clamp(value: number, min: number, max: number): number {

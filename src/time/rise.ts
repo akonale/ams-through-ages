@@ -20,12 +20,13 @@ export function riseStart(id: string, year: number): number {
 
 /**
  * How far a building has risen at `now`: 0 is not built, 1 is full height.
- * It depends only on the year, so dragging the slider back works too.
+ * All three arguments share one unit; the map uses playback progress. It
+ * depends only on the moment, so dragging the slider back works too.
  */
-export function riseAmount(start: number, now: number, riseYears: number): number {
+export function riseAmount(start: number, now: number, duration: number): number {
   if (now < start) return 0;
-  if (riseYears <= 0) return 1;
-  const t = Math.min(1, (now - start) / riseYears);
+  if (duration <= 0) return 1;
+  const t = Math.min(1, (now - start) / duration);
   // Ease out with a small overshoot, so buildings pop up and settle.
   const overshoot = 1.2;
   const u = t - 1;

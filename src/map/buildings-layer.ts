@@ -1,28 +1,31 @@
 import type { ExpressionSpecification, Map } from 'maplibre-gl';
 import type { BuildingCollection } from '../data/buildings';
-import { riseAmount, riseStart } from '../time/rise';
+import type { Pacing } from '../time/pacing';
+import { riseStart } from '../time/rise';
 import { eraColor, UNKNOWN_OPACITY } from './eras';
+import { createRiseTracker } from './rise-tracker';
 
 export const BUILDINGS_LAYER = 'buildings';
 const SOURCE = 'buildings';
 
-interface Rising {
-  id: string;
-  start: number;
-  /** The last amount sent to the map, to skip buildings that did not change. */
-  shown: number;
+export interface BuildingsOptions {
+  pacing: Pacing;
+  /** Buildings older than this already stand when the story begins. */
+  startYear: number;
+  /** Time a building takes to rise, as a share of the whole playback. */
+  duration: number;
 }
 
 /**
  * Draws the buildings and returns a function that shows them at a given year.
  *
  * Each building carries a `rise` feature state from 0 to 1. Only buildings
- * whose value changed are sent to the map, so most frames touch very few.
+ * whose height visibly changed are sent to the map, so most frames touch few.
  */
 export function addBuildings(
   map: Map,
   data: BuildingCollection,
-  riseYears: number,
+  { pacing, startYear, duration }: BuildingsOptions,
 ): (year: number) => void {
   map.addSource(SOURCE, {
     type: 'geojson',
@@ -64,16 +67,17 @@ export function addBuildings(
     },
   });
 
-  const rising: Rising[] = data.features.flatMap(({ properties: { id, year } }) =>
-    year === null ? [] : [{ id, start: riseStart(id, year), shown: 0 }],
+  const track = createRiseTracker(
+    data.features.flatMap(({ properties: { id, year, height } }) => {
+      if (year === null) return [];
+      const start = riseStart(id, year);
+      return [{ id, height, start: start < startYear ? -Infinity : pacing.progressAt(start) }];
+    }),
+    duration,
   );
 
-  return (year) => {
-    for (const building of rising) {
-      const amount = riseAmount(building.start, year, riseYears);
-      if (amount === building.shown) continue;
-      building.shown = amount;
-      map.setFeatureState({ source: SOURCE, id: building.id }, { rise: amount });
-    }
-  };
+  return (year) =>
+    track(pacing.progressAt(year), (id, rise) =>
+      map.setFeatureState({ source: SOURCE, id }, { rise }),
+    );
 }

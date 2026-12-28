@@ -6,11 +6,12 @@ import {
   GROUND_STYLE_URL,
   PLACE,
   PLAY_SECONDS,
-  RISE_YEARS,
+  RISE_SECONDS,
 } from './config';
 import { loadBuildings } from './data/buildings';
 import { addBuildings } from './map/buildings-layer';
 import { createMap } from './map/create-map';
+import { createRoadFade } from './map/fade-roads';
 import { loadGround } from './map/ground';
 import { Clock } from './time/clock';
 import { createPacing } from './time/pacing';
@@ -30,18 +31,26 @@ async function start(): Promise<void> {
   const map = await createMap(document.getElementById('map')!, ground.style, PLACE);
 
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const showYear = addBuildings(map, buildings, reducedMotion ? 0 : RISE_YEARS);
-
   const years = buildings.features.flatMap(({ properties: { year } }) =>
     year === null ? [] : [year],
   );
+  const pacing = createPacing(years, PLACE.startYear, CLOCK_END);
+  const showBuildings = addBuildings(map, buildings, {
+    pacing,
+    startYear: PLACE.startYear,
+    duration: reducedMotion ? 0 : RISE_SECONDS / PLAY_SECONDS,
+  });
+  const fadeRoads = createRoadFade(map, PLACE.startYear, END_YEAR, reducedMotion);
   const clock = new Clock({
-    pacing: createPacing(years, PLACE.startYear, CLOCK_END),
+    pacing,
     startYear: PLACE.startYear,
     endYear: CLOCK_END,
     playSeconds: PLAY_SECONDS,
   });
-  clock.subscribe(({ year }) => showYear(year));
+  clock.subscribe(({ year }) => {
+    showBuildings(year);
+    fadeRoads(year);
+  });
   connectControls(clock, { startYear: PLACE.startYear, endYear: END_YEAR, clockEnd: CLOCK_END });
 }
 

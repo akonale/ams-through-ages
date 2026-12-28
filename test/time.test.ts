@@ -44,6 +44,21 @@ describe('pacing', () => {
     }
   });
 
+  it('changes speed gradually around a boom', () => {
+    const boom = createPacing(new Array<number>(600).fill(1905), 1600, 2033);
+    const speeds = Array.from(
+      { length: 86 },
+      (_, i) => 1 / (boom.progressAt(1605 + i * 5) - boom.progressAt(1600 + i * 5)),
+    );
+    // Even the emptiest years get a fair part of the minute.
+    expect(Math.max(...speeds)).toBeLessThan(300);
+    expect(boom.progressAt(1915) - boom.progressAt(1895)).toBeGreaterThan(0.5);
+  });
+
+  it('runs evenly when there are no buildings', () => {
+    expect(createPacing([], 1600, 2000).yearAt(0.5)).toBeCloseTo(1800, 6);
+  });
+
   it('converts back and forth', () => {
     for (const year of [1600, 1666, 1750, 1755.5, 1999, 2033]) {
       expect(pacing.yearAt(pacing.progressAt(year))).toBeCloseTo(year, 6);
