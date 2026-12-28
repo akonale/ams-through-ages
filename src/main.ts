@@ -1,6 +1,8 @@
 import '@fontsource-variable/gabarito';
 import './style.css';
 import {
+  ADDRESSES_URL,
+  BRIDGES_URL,
   BUILDINGS_URL,
   CANALS_URL,
   CLOCK_END,
@@ -14,9 +16,11 @@ import {
   TRAMS_URL,
   WALL_URL,
 } from './config';
+import { loadAddresses } from './data/addresses';
 import { loadBuildings } from './data/buildings';
 import { loadOldCity } from './data/canals';
 import { EVENTS } from './data/events';
+import { LANDMARKS } from './data/landmarks';
 import { loadTrams } from './data/trams';
 import { fetchUnzipped } from './data/unzip';
 import { createArea } from './map/area';
@@ -25,6 +29,7 @@ import { createMap } from './map/create-map';
 import { connectDrift } from './map/drift';
 import { createRoadFade } from './map/fade-roads';
 import { loadGround } from './map/ground';
+import { addLandmarkNames } from './map/landmark-names';
 import { addOldCity } from './map/old-city';
 import { readShapes } from './map/shapes';
 import { SIGN_FONT } from './map/tram-signs';
@@ -50,7 +55,7 @@ async function start(): Promise<void> {
   const [buildings, ground, oldCity, trams, , shapes] = await Promise.all([
     loadBuildings(BUILDINGS_URL, END_YEAR),
     loadGround(GROUND_STYLE_URL),
-    loadOldCity(CANALS_URL, WALL_URL),
+    loadOldCity(CANALS_URL, WALL_URL, BRIDGES_URL),
     loadTrams(TRAMS_URL),
     document.fonts.load(SIGN_FONT).catch(() => []),
     fetchUnzipped(SHAPES_URL)
@@ -84,6 +89,7 @@ async function start(): Promise<void> {
   const tramLines = trams && addTrams(map, trams, rising);
   addVeil(map, area);
   const view = addBuildings(map, buildings, rising, shapes);
+  const landmarks = addLandmarkNames(map, buildings, LANDMARKS, rising, shapes);
   tramLines?.addSigns();
   const fadeRoads = createRoadFade(map, { ...PLACE, endYear: END_YEAR, reducedMotion });
   const clock = new Clock({
@@ -97,6 +103,7 @@ async function start(): Promise<void> {
   const showMap = () => {
     if (mapCovered) return;
     view.show(clock.current.year);
+    landmarks.show(clock.current.year);
     showOldCity(clock.current.year);
     tramLines?.show(clock.current.year);
     fadeRoads(clock.current.year);
@@ -124,7 +131,19 @@ async function start(): Promise<void> {
   connectEvents(clock, EVENTS, CLOCK_END);
   connectImmersion(map, clock);
   if (!reducedMotion) connectDrift(map, clock, () => mapCovered);
-  connectCard(map, buildings, clock, rising, view.select, street.visit);
+  // Nothing waits for the addresses: the card shows them once they are in.
+  const addresses = loadAddresses(ADDRESSES_URL);
+  const card = connectCard(
+    map,
+    buildings,
+    clock,
+    rising,
+    view.select,
+    street.visit,
+    shapes,
+    addresses,
+  );
+  landmarks.onTap(card.open);
 
   const score = writeScore(buildings, {
     pacing,

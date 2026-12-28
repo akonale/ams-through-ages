@@ -1,4 +1,5 @@
 import type { Map } from 'maplibre-gl';
+import type { Addresses } from '../data/addresses';
 import type { BuildingCollection, BuildingProps } from '../data/buildings';
 import { eraColor } from '../map/eras';
 import { pickBuilding } from '../map/selection';
@@ -6,9 +7,17 @@ import type { Clock } from '../time/clock';
 import { riseStart, type RiseTiming } from '../time/rise';
 import { describeBuilding } from './describe';
 import { find, svg } from './dom';
+import { landmarkOf } from '../data/landmarks';
+import { drawSilhouette } from './silhouette';
+import type { Shapes } from '../map/shapes';
 
 /** "Watch it rise" starts this many years earlier, so there is a moment to look. */
 const LEAD_YEARS = 6;
+
+export interface Card {
+  /** Shows a building that was tapped at a point on the screen. */
+  open(id: string, tap: { x: number; y: number }): void;
+}
 
 /** Tap a building to see its details. */
 export function connectCard(
@@ -20,11 +29,25 @@ export function connectCard(
   highlight: (id: string | null) => void,
   /** Goes down to the street in front of a place. */
   visit: (lngLat: [number, number]) => void,
-): void {
+  /** Real shapes, for the drawing of a landmark. */
+  shapes: Shapes | null,
+  addresses: Promise<Addresses>,
+): Card {
   const card = find('card');
   const replay = find('card-replay');
   const byId = new globalThis.Map(data.features.map((f) => [f.properties.id, f]));
   let selected: BuildingProps | null = null;
+
+  let known: Addresses = {};
+  function showAddress(): void {
+    const address = (selected && known[selected.id]) ?? '';
+    find('card-address').textContent = address;
+    find('card-address').hidden = !address;
+  }
+  void addresses.then((loaded) => {
+    known = loaded;
+    showAddress();
+  });
 
   const startOf = ({ id, year }: BuildingProps) => (year === null ? -Infinity : riseStart(id, year));
   const isStanding = (id: string) => {
@@ -45,12 +68,20 @@ export function connectCard(
     selected = feature.properties;
     const text = describeBuilding(selected);
     find('card-title').textContent = text.title;
+    showAddress();
     find('card-size').textContent = text.size;
     find('card-use').textContent = text.use;
     find('card-note').textContent = text.note;
     find('card-note').hidden = !text.note;
+    const source = find<HTMLAnchorElement>('card-source');
+    source.hidden = !text.source;
+    source.href = text.source ?? '';
+    source.setAttribute('aria-label', `Source for ${text.title}`);
     replay.hidden = startOf(selected) < timing.startYear;
-    find<SVGSVGElement>('card-drawing').replaceChildren(...drawBuilding(selected));
+    find<SVGSVGElement>('card-drawing').replaceChildren(
+      ...((landmarkOf(id) && shapes && drawSilhouette(shapes, id, eraColor(selected.year))) ||
+        drawBuilding(selected)),
+    );
     card.hidden = false;
     card.focus({ preventScroll: true });
     highlight(id);
@@ -92,6 +123,7 @@ export function connectCard(
     close();
     visit([middle(0), middle(1)]);
   });
+  return { open };
 }
 
 /** A simple front next to a person of 1.75 m, both to the same scale. */

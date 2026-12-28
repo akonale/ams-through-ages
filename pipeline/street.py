@@ -20,6 +20,7 @@ from shapely.geometry import LineString, Polygon, box
 from shapely.geometry import shape as to_geometry
 from shapely.ops import unary_union
 
+import landmarks
 from sources import (
     TO_DUTCH_GRID,
     fetch_buildings,
@@ -142,7 +143,9 @@ def collect_buildings(bbox, area, walkable, current_year: int) -> list[dict]:
         for facade in facades:
             measure_facade(facade)
             owned.append((number, facade))
-        properties = to_properties(records[id_][0], shape["attributes"], current_year)
+        properties = to_properties(
+            records[id_][0], shape["attributes"], current_year, landmarks.YEARS
+        )
         middle = outline.representative_point()
         buildings.append(
             {

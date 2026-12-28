@@ -1,0 +1,27 @@
+import landmarks from '../../config/landmarks.json';
+
+/** A place many people know, with the page that confirms its story. */
+export interface Landmark {
+  name: string;
+  /** The buildings it consists of. Its name stands above the first one. */
+  ids: string[];
+  /** Metres to the top, when a source gives it. */
+  height?: number;
+  /** Year from a source, when the building register has another building's year. */
+  year?: number;
+  yearNote?: string;
+  /** One or two sentences for the card. */
+  fact: string;
+  source: string;
+  /** Metres above the ground between which the pipeline draws a crown. */
+  crown?: { from: number; to: number };
+}
+
+/** The best known first: when names overlap on the screen, the first one stays. */
+export const LANDMARKS: Landmark[] = landmarks;
+
+const byId = new Map(LANDMARKS.flatMap((mark) => mark.ids.map((id) => [id, mark] as const)));
+
+export function landmarkOf(id: string): Landmark | undefined {
+  return byId.get(id);
+}

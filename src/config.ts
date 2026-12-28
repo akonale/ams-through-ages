@@ -30,7 +30,10 @@ export const CLOCK_END = END_YEAR + 7;
 
 export const GROUND_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 export const BUILDINGS_URL = `${import.meta.env.BASE_URL}data/buildings.geojson`;
+/** Street address by building id, for the tap card. */
+export const ADDRESSES_URL = `${import.meta.env.BASE_URL}data/addresses.json`;
 export const CANALS_URL = `${import.meta.env.BASE_URL}data/canals.geojson`;
+export const BRIDGES_URL = `${import.meta.env.BASE_URL}data/bridges.json`;
 export const WALL_URL = `${import.meta.env.BASE_URL}data/city-wall.geojson`;
 export const TRAMS_URL = `${import.meta.env.BASE_URL}data/trams.geojson`;
 /** Real walls and roofs for the map. */

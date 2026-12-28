@@ -35,14 +35,16 @@ export interface TramsView {
   addSigns(): void;
 }
 
-/** Draws the tram lines in their line colours. Add it after the canals and before the veil. */
+/**
+ * Draws the tram lines in their line colours. Add it after the canals and their
+ * bridges, or the bridges would cover the lines, and before the veil.
+ */
 export function addTrams(map: Map, { features }: TramCollection, timing: TramTiming): TramsView {
   const lines = features.filter(isLine);
   const signs = features.filter(isSign);
   const present: ExpressionSpecification = ['coalesce', ['feature-state', 'present'], 0];
 
   const { layers } = map.getStyle();
-  const firstName = layers.find(({ type }) => type === 'symbol')?.id;
   // The ground map draws today's tracks in every year, also where no tram runs.
   for (const { id } of layers) if (/^(road|bridge)_transit_rail/.test(id)) map.removeLayer(id);
 
@@ -54,24 +56,21 @@ export function addTrams(map: Map, { features }: TramCollection, timing: TramTim
     data: { type: 'FeatureCollection', features: lines.flatMap(toStripes) },
   });
   for (const part of ['closed', 'edge', 'stripe', 'islands'] as const) {
-    map.addLayer(
-      {
-        id: `${LINES}-${part}`,
-        type: 'line',
-        source: LINES,
-        filter: ['==', ['get', 'part'], part],
-        layout: { 'line-join': 'round' },
-        paint: {
-          'line-color': ['get', 'color'],
-          'line-width': metres('width'),
-          'line-offset': metres('offset'),
-          'line-opacity': present,
-          'line-opacity-transition': { duration: 0 },
-          ...(DASHES[part] ? { 'line-dasharray': DASHES[part] } : {}),
-        },
+    map.addLayer({
+      id: `${LINES}-${part}`,
+      type: 'line',
+      source: LINES,
+      filter: ['==', ['get', 'part'], part],
+      layout: { 'line-join': 'round' },
+      paint: {
+        'line-color': ['get', 'color'],
+        'line-width': metres('width'),
+        'line-offset': metres('offset'),
+        'line-opacity': present,
+        'line-opacity-transition': { duration: 0 },
+        ...(DASHES[part] ? { 'line-dasharray': DASHES[part] } : {}),
       },
-      firstName,
-    );
+    });
   }
 
   // One line is several stripes, which all share the id of the line.

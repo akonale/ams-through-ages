@@ -14,8 +14,8 @@ setWorkerUrl(workerUrl);
 
 /** Sharper than this costs a phone a lot of drawing and is hard to see. */
 const MAX_PIXEL_RATIO = 2;
-/** Far enough out to see the whole neighbourhood on a phone, and no further. */
-const MIN_ZOOM = 14.5;
+/** Far enough out to see the whole neighbourhood with room around it, also on a phone. */
+const MIN_ZOOM = 13.5;
 const MAX_ZOOM = 20;
 
 export async function createMap(
