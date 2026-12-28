@@ -19,6 +19,8 @@ export interface BuildingsView {
   show(year: number): void;
   /** Turns one building white, or none. */
   select(id: string | null): void;
+  /** Leaves out the shadows and outlines, for slow devices. */
+  simplify(): void;
 }
 
 /**
@@ -60,9 +62,9 @@ function addShapes(
     source: SOURCE,
     paint: { 'fill-extrusion-height': ['get', 'height'], 'fill-extrusion-opacity': 0 },
   });
-  const { layer, setNow, select } = createShapesLayer('building-shapes', map, shapes, data, timing);
+  const { layer, setNow, select, simplify } = createShapesLayer('building-shapes', map, shapes, data, timing);
   map.addLayer(layer);
-  return { show: (year) => setNow(timing.pacing.progressAt(year)), select };
+  return { show: (year) => setNow(timing.pacing.progressAt(year)), select, simplify };
 }
 
 /**
@@ -125,5 +127,6 @@ function addBlocks(map: Map, data: BuildingCollection, timing: RiseTiming): Buil
       selected = id;
       mark(true);
     },
+    simplify() {},
   };
 }

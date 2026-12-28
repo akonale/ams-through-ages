@@ -6,13 +6,13 @@ import type { Area } from './area';
 import { addBridges } from './bridges-layer';
 import { GROUND_COLORS } from './ground-colors';
 
-const TODAY = 'canals-today';
-const FILLED = 'canals-filled';
+export const TODAY = 'canals-today';
+export const FILLED = 'canals-filled';
 const NAMES = 'canal-names';
-const WALL = 'city-wall';
+export const WALL = 'city-wall';
 const FIELDS = 'fields';
 /** Grass on an earth bank. */
-const WALL_COLOR = '#8fbf8a';
+const WALL_COLOR = '#b4bf86';
 const FIELD_OPACITY = 0.75;
 /** Metres around the buildings, so the fields end inside the mist. */
 const FIELD_REACH = 240;

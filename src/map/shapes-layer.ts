@@ -7,12 +7,16 @@ import {
 import type { BuildingCollection } from '../data/buildings';
 import { hash01, riseStartProgress, type RiseTiming } from '../time/rise';
 import { eraColor, UNKNOWN_OPACITY } from './eras';
-import { buildMesh, STRIDE, type Shapes } from './shapes';
+import { buildMesh, STRIDE, type Mesh, type Shapes } from './shapes';
 
 /** The same earth as pipeline/shapes.py. */
 export const EARTH_CIRCUMFERENCE = 2 * Math.PI * 6378137;
 /** Facts per building sit in a small image, this many buildings to a row. */
 const ROW = 64;
+/** East, north and up. From the south-west, like the sun in the street view. */
+const SUN = [-0.55, -0.48, 0.68] as const;
+/** What one drawing round of the buildings makes. */
+const PASS = { faces: 0, shadows: 1, ink: 2 };
 /** Before the start of the playback: always stands. */
 const ALWAYS = -1;
 
@@ -28,14 +32,18 @@ const VERTEX = /* glsl */ `#version 300 es
   uniform float now;
   uniform float duration;
   uniform int selected;
+  uniform highp int pass;
+  uniform float sharpness; // pixels per metre, times the distance
   uniform sampler2D facts; // start, top in metres, colour as one number, own shade
   out vec3 tint;
-  out float high;
+  out float sun;
+  out float strength;
+  out vec3 place;
+  out vec3 facing;
   out vec2 spot;
   flat out vec3 windows;
 
-  // From the south-west, like the sun in the street view.
-  const vec3 SUN = vec3(-0.55, -0.48, 0.68);
+  const vec3 SUN = vec3(${SUN.join(', ')});
 
   // Blue, as on the tower of the Westerkerk.
   const vec3 CROWN = vec3(0.16, 0.42, 0.72);
@@ -57,18 +65,24 @@ const VERTEX = /* glsl */ `#version 300 es
       gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       return;
     }
-    vec3 place = corner * stepSize;
+    place = corner * stepSize;
     // Buildings push up out of the ground, roof first. The small overshoot stretches them.
     place.z = amount < 1.0 ? max(0.0, place.z - fact.y * (1.0 - amount)) : place.z * amount;
+    // A shadow is the building itself, pushed flat along the light.
+    if (pass == ${PASS.shadows}) place = vec3(place.xy - SUN.xy / SUN.z * place.z, 0.0);
     gl_Position = matrix * vec4(place, 1.0);
+    // Ink thins out in the distance, or the far city would turn black.
+    strength = smoothstep(0.8, 5.0, sharpness / gl_Position.w);
+    // Just in front of the faces it outlines.
+    if (pass == ${PASS.ink}) gl_Position.z -= 0.0006 * gl_Position.w;
 
     int packed = int(fact.z);
     vec3 color = vec3((packed >> 16) & 255, (packed >> 8) & 255, packed & 255) / 255.0;
     if (normal.w < -0.5) color = CROWN;
     if (index == selected) color = vec3(1.0);
-    float light = 0.66 + 0.44 * max(0.0, dot(normalize(normal.xyz), SUN));
-    tint = color * light * (index == selected ? 1.0 : fact.w);
-    high = place.z;
+    tint = color * (index == selected ? 1.0 : fact.w);
+    facing = normalize(normal.xyz);
+    sun = max(0.0, dot(facing, SUN));
     // Measured on the building itself, so windows rise along with it.
     spot = vec2(wall.x * stepSize.x, corner.z * stepSize.z);
     windows = vec3(wall.y * stepSize.x, wall.z * stepSize.z, wall.w);
@@ -78,14 +92,72 @@ const VERTEX = /* glsl */ `#version 300 es
 const FRAGMENT = /* glsl */ `#version 300 es
   precision highp float;
   in vec3 tint;
-  in float high;
+  in float sun;
+  in float strength;
+  in vec3 place;
+  in vec3 facing;
   in vec2 spot;
   flat in vec3 windows; // wall width, height below the roof, rows
   uniform float opacity;
+  uniform highp int pass;
   out vec4 color;
 
-  const vec3 GLASS = vec3(0.16, 0.24, 0.29);
-  const vec3 FRAME = vec3(0.95, 0.92, 0.85);
+  const vec3 PAPER = vec3(0.965, 0.915, 0.80);
+  const vec3 INK = vec3(0.20, 0.13, 0.15);
+  // On the ground: a wash with darker strokes through it.
+  const vec3 SHADOW = vec3(0.80, 0.735, 0.61);
+  const vec3 SHADOW_STROKE = vec3(0.72, 0.65, 0.53);
+
+  const vec3 GLASS = vec3(0.23, 0.18, 0.22);
+  const vec3 FRAME = PAPER;
+
+  float hash(vec2 p) {
+    p = fract(p * vec2(0.1031, 0.1137));
+    p += dot(p, p.yx + 33.33);
+    return fract((p.x + p.y) * p.x);
+  }
+
+  float noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(
+      mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+      mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
+      f.y
+    );
+  }
+
+  // Parallel strokes, one per whole number. A pen has one width, so they stay
+  // thin from close by, and they dissolve when too fine to see.
+  float row(float at, float width) {
+    float pixel = fwidth(at);
+    float line = 1.0 - smoothstep(0.0, pixel, abs(fract(at) - 0.5) - min(width, pixel * 0.6));
+    return line * (1.0 - smoothstep(0.25, 0.6, pixel));
+  }
+
+  // From close by, finer strokes fill the space between.
+  float strokes(float at, float width) {
+    return max(row(at, width), row(at * 4.0, width) * 0.7);
+  }
+
+  // Engravers shade with strokes: across walls, and down the slope of roofs.
+  float shading(float shade) {
+    float slope = length(facing.xy);
+    if (slope < 0.05) return 0.0;
+    vec2 along = vec2(-facing.y, facing.x) / slope;
+    float across = dot(place.xy, along);
+    if (abs(facing.z) > 0.3) return strokes(across / 0.7, 0.1) * (0.18 + 0.4 * shade);
+    float low = 1.0 - smoothstep(2.0, 9.0, place.z);
+    return shade * (strokes(place.z / 0.62, 0.13) * 0.5 + strokes((across + place.z) / 0.8, 0.1) * 0.4 * low);
+  }
+
+  // A wash of paint: uneven, and thinner where the sun falls.
+  vec3 paint(vec3 pigment, float lit) {
+    float blot = noise(place.xy * 0.35 + place.z * 0.3) * 0.6 + noise(place.xy * 1.7 + place.z) * 0.4;
+    vec3 wash = mix(pigment, pigment * PAPER, 0.35);
+    return mix(wash, PAPER, 0.1 + 0.2 * lit + 0.22 * (blot - 0.5)) * mix(0.74, 1.04, lit);
+  }
 
   // 1 inside a centred box, with an edge one pixel soft.
   float box(vec2 p, vec2 half_, vec2 pixel) {
@@ -110,9 +182,19 @@ const FRAGMENT = /* glsl */ `#version 300 es
   }
 
   void main() {
+    if (pass == ${PASS.shadows}) {
+      color = vec4(mix(SHADOW, SHADOW_STROKE, strokes((place.x + place.y) * 1.1, 0.16)), 1.0);
+      return;
+    }
+    if (pass == ${PASS.ink}) {
+      color = vec4(INK, 1.0) * 0.85 * strength;
+      return;
+    }
+    float lit = smoothstep(0.05, 0.95, sun);
+    vec3 drawn = mix(paint(tint, lit), INK, shading(1.0 - lit) * 0.75);
     // A little darker near the street, where less sky is seen.
-    float open = mix(0.8, 1.0, smoothstep(0.0, 7.0, high));
-    color = vec4(min(withWindows(tint) * open, 1.0) * opacity, opacity);
+    float open = mix(0.86, 1.0, smoothstep(0.0, 6.0, place.z));
+    color = vec4(min(withWindows(drawn) * open, 1.0) * opacity, opacity);
   }
 `;
 
@@ -122,6 +204,8 @@ export interface ShapesLayer {
   setNow(progress: number): void;
   /** Turns one building white, or none. */
   select(id: string | null): void;
+  /** Leaves out the shadows and outlines, for slow devices. */
+  simplify(): void;
 }
 
 /**
@@ -158,7 +242,21 @@ export function createShapesLayer(
 
   let now = 0;
   let selected = -1;
+  let simple = false;
   let draw: ((options: CustomRenderMethodInput) => void) | null = null;
+  let drawInk: ((edges: Uint32Array) => void) | null = null;
+  let edges: Uint32Array | null = null;
+
+  // The outlines follow a moment later. Without them the buildings still show.
+  const { corners, surfaces, triangles, stepAcross, stepUp } = shapes;
+  const worker = new Worker(new URL('./edges.worker.ts', import.meta.url), { type: 'module' });
+  worker.onmessage = ({ data }: MessageEvent<Uint32Array>) => {
+    edges = data;
+    drawInk?.(edges);
+    worker.terminate();
+  };
+  worker.onerror = (event) => console.warn('No outlines:', event.message);
+  worker.postMessage([{ corners, surfaces, triangles, stepAcross, stepUp }, mesh.vertices]);
 
   return {
     layer: {
@@ -167,9 +265,11 @@ export function createShapesLayer(
       renderingMode: '3d',
       onAdd(_, gl) {
         draw = prepare(gl);
+        if (edges) drawInk?.(edges);
       },
       onRemove() {
         draw = null;
+        drawInk = null;
       },
       render(_, options) {
         draw?.(options);
@@ -182,6 +282,10 @@ export function createShapesLayer(
     },
     select(id) {
       selected = id === null ? -1 : shapes.ids.indexOf(id);
+      map.triggerRepaint();
+    },
+    simplify() {
+      simple = true;
       map.triggerRepaint();
     },
   };
@@ -197,23 +301,43 @@ export function createShapesLayer(
       selected: uniform('selected'),
       facts: uniform('facts'),
       opacity: uniform('opacity'),
+      pass: uniform('pass'),
+      sharpness: uniform('sharpness'),
     };
 
-    const corners = gl.createVertexArray();
-    gl.bindVertexArray(corners);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    const vertices = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
     gl.bufferData(gl.ARRAY_BUFFER, mesh.vertices, gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 3, gl.SHORT, false, STRIDE, 0);
-    gl.enableVertexAttribArray(1);
-    gl.vertexAttribIPointer(1, 1, gl.UNSIGNED_SHORT, STRIDE, 6);
-    gl.enableVertexAttribArray(2);
-    gl.vertexAttribPointer(2, 4, gl.BYTE, true, STRIDE, 8);
-    gl.enableVertexAttribArray(3);
-    gl.vertexAttribPointer(3, 4, gl.SHORT, false, STRIDE, 12);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.indices, gl.STATIC_DRAW);
-    gl.bindVertexArray(null);
+    const faces = connect(mesh.indices);
+    const lit = sunlit(mesh);
+    const shadows = connect(lit);
+    let ink: WebGLVertexArrayObject | null = null;
+    let inkCount = 0;
+    drawInk = (edges) => {
+      if (gl.isContextLost()) return;
+      ink = connect(edges);
+      inkCount = edges.length;
+      map.triggerRepaint();
+    };
+
+    /** The same corners, joined in the given order. */
+    function connect(order: Uint32Array): WebGLVertexArrayObject {
+      const joined = gl.createVertexArray();
+      gl.bindVertexArray(joined);
+      gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 3, gl.SHORT, false, STRIDE, 0);
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribIPointer(1, 1, gl.UNSIGNED_SHORT, STRIDE, 6);
+      gl.enableVertexAttribArray(2);
+      gl.vertexAttribPointer(2, 4, gl.BYTE, true, STRIDE, 8);
+      gl.enableVertexAttribArray(3);
+      gl.vertexAttribPointer(3, 4, gl.SHORT, false, STRIDE, 12);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, order, gl.STATIC_DRAW);
+      gl.bindVertexArray(null);
+      return joined;
+    }
 
     const image = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0);
@@ -226,9 +350,24 @@ export function createShapesLayer(
       gl.texParameteri(gl.TEXTURE_2D, side, gl.NEAREST);
     }
 
-    return ({ defaultProjectionData }) => {
+    // Shadows lie on the ground, behind the bridges drawn before. Taking the
+    // darkest of two colours keeps them even where they overlap.
+    const castShadows = () => {
+      gl.uniform1i(at.pass, PASS.shadows);
+      gl.disable(gl.CULL_FACE);
+      gl.depthMask(false);
+      gl.enable(gl.BLEND);
+      gl.blendEquation(gl.MIN);
+      gl.bindVertexArray(shadows);
+      gl.drawElements(gl.TRIANGLES, lit.length, gl.UNSIGNED_INT, 0);
+      gl.bindVertexArray(faces);
+      gl.blendEquation(gl.FUNC_ADD);
+      gl.depthMask(true);
+    };
+
+    return ({ defaultProjectionData, fov }) => {
       gl.useProgram(program);
-      gl.bindVertexArray(corners);
+      gl.bindVertexArray(faces);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, image);
       gl.uniformMatrix4fv(at.matrix, false, toScreen(defaultProjectionData.mainMatrix, shapes.origin));
@@ -238,6 +377,12 @@ export function createShapesLayer(
       gl.uniform1i(at.selected, selected);
       gl.uniform1i(at.facts, 0);
 
+      const distance = map.getContainer().clientHeight / 2 / Math.tan(fov / 2);
+      gl.uniform1f(at.sharpness, distance * pixelsPerMetre(map.getZoom(), shapes.origin[1]));
+
+      if (!simple) castShadows();
+
+      gl.uniform1i(at.pass, PASS.faces);
       // North is up here and down on the web map, so fronts turn the other way.
       gl.enable(gl.CULL_FACE);
       gl.cullFace(gl.BACK);
@@ -256,9 +401,30 @@ export function createShapesLayer(
       gl.depthFunc(gl.LEQUAL);
       gl.uniform1f(at.opacity, UNKNOWN_OPACITY);
       draw();
+
+      if (ink && !simple) {
+        gl.uniform1i(at.pass, PASS.ink);
+        gl.bindVertexArray(ink);
+        gl.depthMask(false);
+        gl.drawElements(gl.LINES, inkCount, gl.UNSIGNED_INT, 0);
+        gl.depthMask(true);
+      }
       gl.bindVertexArray(null);
     };
   }
+}
+
+/** The solid faces that catch the sun. Together they cast the whole shadow. */
+export function sunlit({ vertices, indices, solidCount }: Mesh): Uint32Array {
+  const normals = new Int8Array(vertices);
+  return indices.subarray(0, solidCount).filter((_, i, all) => {
+    const at = all[i - (i % 3)]! * STRIDE + 8;
+    return SUN[0] * normals[at]! + SUN[1] * normals[at + 1]! + SUN[2] * normals[at + 2]! > 0;
+  });
+}
+
+function pixelsPerMetre(zoom: number, latitude: number): number {
+  return (512 * 2 ** zoom) / (EARTH_CIRCUMFERENCE * Math.cos((latitude * Math.PI) / 180));
 }
 
 /** From metres east, north and up of the origin to the screen. */

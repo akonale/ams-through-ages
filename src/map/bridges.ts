@@ -30,10 +30,10 @@ const PAVEMENT = 0.22;
 const COLORS = {
   brick: [0.71, 0.42, 0.33],
   stone: [0.97, 0.92, 0.82],
-  road: [0.79, 0.68, 0.6],
+  road: [0.86, 0.78, 0.66],
   pavement: [0.9, 0.84, 0.76],
-  under: [0.24, 0.36, 0.38],
-  railing: [0.09, 0.27, 0.27],
+  under: [0.36, 0.3, 0.32],
+  railing: [0.2, 0.13, 0.16],
 } satisfies Record<string, Color>;
 
 /** Numbers per corner: place (3), normal (3), colour (3), start, mist. */

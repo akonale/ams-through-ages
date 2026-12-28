@@ -1,4 +1,6 @@
-import '@fontsource-variable/gabarito';
+import '@fontsource/alegreya-sans/500.css';
+import '@fontsource/alegreya-sans/700.css';
+import '@fontsource/im-fell-dw-pica';
 import './style.css';
 import {
   ADDRESSES_URL,
@@ -32,7 +34,9 @@ import { loadGround } from './map/ground';
 import { addOldCity } from './map/old-city';
 import { addNames } from './map/names';
 import { readShapes } from './map/shapes';
+import { keepSteady } from './map/steady';
 import { addVeil } from './map/veil';
+import { addWaterLines } from './map/water-lines';
 import { writeScore } from './sound/score';
 import { Sound } from './sound/sound';
 import { connectStreet } from './street/connect';
@@ -83,6 +87,7 @@ async function start(): Promise<void> {
   const showOldCity = oldCity
     ? addOldCity(map, oldCity, area, { ...rising, laidOut: PLACE.laidOut })
     : () => {};
+  if (oldCity) addWaterLines(map);
   addVeil(map, area);
   const view = addBuildings(map, buildings, rising, shapes);
   const names = addNames(map, buildings, LANDMARKS, places, rising, shapes, END_YEAR);
@@ -128,6 +133,11 @@ async function start(): Promise<void> {
   if (!reducedMotion) connectDrift(map, clock, () => mapCovered);
   // Nothing waits for the addresses: the card shows them once they are in.
   const addresses = loadAddresses(ADDRESSES_URL);
+  keepSteady(
+    clock,
+    [() => map.setPixelRatio(Math.max(1, map.getPixelRatio() * 0.65)), view.simplify],
+    () => mapCovered,
+  );
   const card = connectCard(
     map,
     buildings,
