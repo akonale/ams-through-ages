@@ -9,11 +9,22 @@ const place = JSON.parse(readFileSync(new URL('../config/place.json', import.met
 const output = new URL('../public/data/buildings.geojson', import.meta.url);
 
 const COUNT = 50;
-const PER_ROW = 10;
+/**
+ * Where each row starts, in metres [along, across] from the centre of the
+ * bounding box. Chosen to line the rows up with the Jordaan's street fronts,
+ * so another place needs other numbers.
+ */
+const ROWS = [
+  [5, -64],
+  [5, -24],
+  [5, 17],
+  [5, 37],
+  [-10, 67],
+];
+const PER_ROW = COUNT / ROWS.length;
 const UNKNOWN_EVERY = 13;
 /** Compass direction of the rows, in degrees. */
-const ROW_BEARING = 62;
-const ROW_GAP = 34;
+const ROW_BEARING = 69;
 const DEPTH = 11;
 
 // Small seeded generator, so the file is the same on every run.
@@ -63,10 +74,9 @@ function makeYear(i) {
 const features = [];
 let along = 0;
 for (let i = 0; i < COUNT; i++) {
-  const row = Math.floor(i / PER_ROW);
-  if (i % PER_ROW === 0) along = -35;
+  const [rowStart, across] = ROWS[Math.floor(i / PER_ROW)];
+  if (i % PER_ROW === 0) along = rowStart;
   const width = between(5, 8.5);
-  const across = (row - (COUNT / PER_ROW - 1) / 2) * ROW_GAP;
 
   const year = makeYear(i);
   const floors = 2 + Math.floor(random() * 4);
