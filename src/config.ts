@@ -33,6 +33,7 @@ export const BUILDINGS_URL = `${import.meta.env.BASE_URL}data/buildings.geojson`
 /** Street address by building id, for the tap card. */
 export const ADDRESSES_URL = `${import.meta.env.BASE_URL}data/addresses.json`;
 export const CANALS_URL = `${import.meta.env.BASE_URL}data/canals.geojson`;
+export const BRIDGES_URL = `${import.meta.env.BASE_URL}data/bridges.json`;
 export const WALL_URL = `${import.meta.env.BASE_URL}data/city-wall.geojson`;
 /** Real walls and roofs for the map. */
 export const SHAPES_URL = `${import.meta.env.BASE_URL}data/shapes.bin`;
