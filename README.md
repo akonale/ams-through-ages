@@ -36,6 +36,8 @@ Every push to `main` is tested, built and published to GitHub Pages
 | `src/sound/instruments.ts` | The four voices, from low harp (old) to glass bells (new) |
 | `src/sound/sound.ts` | Plays the song along with the clock, and mutes it |
 | `src/map/ground-colors.ts` | Repaints the street map to match the page |
+| `src/map/edges.ts` | Finds the outlines of the buildings, drawn as ink lines |
+| `src/map/water-lines.ts` | Lines along the banks, as on engraved maps |
 | `src/map/drift.ts` | Turns the camera slowly while time plays |
 | `src/map/shapes.ts` | Reads the real walls and roofs and turns them into one mesh |
 | `src/map/shapes-layer.ts` | Draws that mesh on the map with WebGL, rising by year |
