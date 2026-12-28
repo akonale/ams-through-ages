@@ -195,7 +195,7 @@ def colour_at(colours: dict, line: str, year: float) -> dict:
     current: dict = {}
     for entry in colours.get(line, []):
         if year_of(entry["from"]) <= year:
-            current = {key: entry[key] for key in ("sign", "split", "islands") if key in entry}
+            current = {key: entry[key] for key in ("sign", "square", "split", "islands") if key in entry}
     return current
 
 

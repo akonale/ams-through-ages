@@ -171,10 +171,9 @@ line next to the others of those years. `src/map/trams.ts` draws them.
   that ran only on match days.
 - The tracks are today's (BGT), also for lines that are gone. The Westerstraat has
   none any more, so line 20 follows the middle of that street.
-- A line without a colour in the file is grey: horse trams, the tram to Haarlem,
-  years before 1903, and line 19, whose colours were not found.
-- `yearEstimated` marks a guess: when line 7 got its white stripes. Lines 16 and 17
-  swapped colours somewhere in 1914, drawn here from 1 January.
+- A line without a colour in the file is grey: horse trams, the tram to Haarlem
+  and years before 1903.
+- `square` is for line 7: its colour is blue, but its square has white bands.
 - `closed` marks tracks without trams because of works, drawn as a broken line.
 - The works on the Rozengracht should end on 28 February 2027. Lines 5, 12, 13, 17
   and 19 then change again, so the file needs an update.

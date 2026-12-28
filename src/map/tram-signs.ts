@@ -10,8 +10,8 @@ const PADDING = 3;
 const POLE = 16;
 /** Load this font before drawing, or the numbers fall back to a plain one. */
 export const SIGN_FONT = '700 14px "Alegreya Sans", sans-serif';
-/** Islands on the sign of line 13, in squares along each side. */
-const GRID = 5;
+/** Line 13 has squares inside each other. Each ring is this share of the whole. */
+const RING = 1 / 7;
 
 /** Two signs with the same lines look the same and share one picture. */
 export function signKey(lines: SignLine[]): string {
@@ -63,7 +63,7 @@ function drawSquare(context: CanvasRenderingContext2D, color: LineColor): void {
   context.beginPath();
   context.rect(0, 0, s, s);
   context.clip();
-  const parts = stripes(color);
+  const parts = stripes({ sign: color.square ?? color.sign });
   if (color.split === 'diagonal') {
     context.fillStyle = parts[0]!.color;
     context.fillRect(0, 0, s, s);
@@ -82,10 +82,10 @@ function drawSquare(context: CanvasRenderingContext2D, color: LineColor): void {
     }
   }
   if (color.islands) {
-    context.fillStyle = TRAM_COLORS[color.islands];
-    const cell = s / GRID;
-    for (let x = 1; x < GRID; x += 2) {
-      for (let y = 1; y < GRID; y += 2) context.fillRect(x * cell, y * cell, cell, cell);
-    }
+    [TRAM_COLORS[color.islands], parts[0]!.color, TRAM_COLORS[color.islands]].forEach((fill, i) => {
+      const inset = (i + 1) * RING * s;
+      context.fillStyle = fill;
+      context.fillRect(inset, inset, s - 2 * inset, s - 2 * inset);
+    });
   }
 }
