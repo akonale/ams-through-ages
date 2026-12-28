@@ -1,6 +1,7 @@
 import type { StyleSpecification } from 'maplibre-gl';
 import { describe, expect, it } from 'vitest';
 import type { BuildingProps } from '../src/data/buildings';
+import type { Place } from '../src/data/places';
 import { ERAS } from '../src/map/eras';
 import { GROUND_COLORS, recolorGround } from '../src/map/ground-colors';
 import { countUpTo } from '../src/ui/controls';
@@ -25,6 +26,18 @@ describe('tap card text', () => {
       size: '12 m tall, 4 floors',
       use: 'Homes',
       note: 'Round years this old are often estimates.',
+    });
+  });
+
+  it('carries the name of what is in the building today', () => {
+    const places: Place[] = [
+      ['De Kat', 'café'],
+      ['Mirinda', 'restaurant'],
+    ];
+    expect(describeBuilding(building, places)).toMatchObject({
+      title: 'De Kat',
+      size: 'Built in 1750, 12 m tall, 4 floors',
+      use: 'Café today. Also here: Mirinda',
     });
   });
 

@@ -9,6 +9,7 @@ import {
   END_YEAR,
   GROUND_STYLE_URL,
   PLACE,
+  PLACES_URL,
   PLAY_SECONDS,
   RISE_SECONDS,
   SHAPES_URL,
@@ -20,6 +21,7 @@ import { loadBuildings } from './data/buildings';
 import { loadOldCity } from './data/canals';
 import { EVENTS } from './data/events';
 import { LANDMARKS } from './data/landmarks';
+import { loadPlaces } from './data/places';
 import { fetchUnzipped } from './data/unzip';
 import { createArea } from './map/area';
 import { addBuildings } from './map/buildings-layer';
@@ -27,8 +29,8 @@ import { createMap } from './map/create-map';
 import { connectDrift } from './map/drift';
 import { createRoadFade } from './map/fade-roads';
 import { loadGround } from './map/ground';
-import { addLandmarkNames } from './map/landmark-names';
 import { addOldCity } from './map/old-city';
+import { addNames } from './map/names';
 import { readShapes } from './map/shapes';
 import { addVeil } from './map/veil';
 import { writeScore } from './sound/score';
@@ -48,9 +50,10 @@ async function start(): Promise<void> {
   document.title = `${PLACE.name} through time`;
   document.getElementById('place')!.textContent = `${PLACE.name}, ${PLACE.city}`;
 
-  const [buildings, ground, oldCity, shapes] = await Promise.all([
+  const [buildings, ground, places, oldCity, shapes] = await Promise.all([
     loadBuildings(BUILDINGS_URL, END_YEAR),
     loadGround(GROUND_STYLE_URL),
+    loadPlaces(PLACES_URL),
     loadOldCity(CANALS_URL, WALL_URL, BRIDGES_URL),
     fetchUnzipped(SHAPES_URL)
       .then(readShapes)
@@ -82,7 +85,7 @@ async function start(): Promise<void> {
     : () => {};
   addVeil(map, area);
   const view = addBuildings(map, buildings, rising, shapes);
-  const landmarks = addLandmarkNames(map, buildings, LANDMARKS, rising, shapes);
+  const names = addNames(map, buildings, LANDMARKS, places, rising, shapes, END_YEAR);
   const fadeRoads = createRoadFade(map, { ...PLACE, endYear: END_YEAR, reducedMotion });
   const clock = new Clock({
     pacing,
@@ -95,7 +98,7 @@ async function start(): Promise<void> {
   const showMap = () => {
     if (mapCovered) return;
     view.show(clock.current.year);
-    landmarks.show(clock.current.year);
+    names.show(clock.current.year);
     showOldCity(clock.current.year);
     fadeRoads(clock.current.year);
   };
@@ -103,6 +106,7 @@ async function start(): Promise<void> {
   const street = connectStreet(map, clock, {
     dataUrl: STREET_URL,
     canals: oldCity?.canals ?? null,
+    places,
     timing: rising,
     currentYear: END_YEAR,
     reducedMotion,
@@ -133,8 +137,9 @@ async function start(): Promise<void> {
     street.visit,
     shapes,
     addresses,
+    places,
   );
-  landmarks.onTap(card.open);
+  names.onTap(card.open);
 
   const score = writeScore(buildings, {
     pacing,

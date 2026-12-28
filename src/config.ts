@@ -32,6 +32,8 @@ export const GROUND_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 export const BUILDINGS_URL = `${import.meta.env.BASE_URL}data/buildings.geojson`;
 /** Street address by building id, for the tap card. */
 export const ADDRESSES_URL = `${import.meta.env.BASE_URL}data/addresses.json`;
+/** Names of today's cafés, churches and so on, by building id. */
+export const PLACES_URL = `${import.meta.env.BASE_URL}data/places.json`;
 export const CANALS_URL = `${import.meta.env.BASE_URL}data/canals.geojson`;
 export const BRIDGES_URL = `${import.meta.env.BASE_URL}data/bridges.json`;
 export const WALL_URL = `${import.meta.env.BASE_URL}data/city-wall.geojson`;

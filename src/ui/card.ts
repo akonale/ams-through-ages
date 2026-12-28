@@ -8,6 +8,7 @@ import { riseStart, type RiseTiming } from '../time/rise';
 import { describeBuilding } from './describe';
 import { find, svg } from './dom';
 import { landmarkOf } from '../data/landmarks';
+import type { Places } from '../data/places';
 import { drawSilhouette } from './silhouette';
 import type { Shapes } from '../map/shapes';
 
@@ -32,6 +33,7 @@ export function connectCard(
   /** Real shapes, for the drawing of a landmark. */
   shapes: Shapes | null,
   addresses: Promise<Addresses>,
+  places: Places,
 ): Card {
   const card = find('card');
   const replay = find('card-replay');
@@ -66,7 +68,7 @@ export function connectCard(
   function open(id: string, tap: { x: number; y: number }): void {
     const feature = byId.get(id)!;
     selected = feature.properties;
-    const text = describeBuilding(selected);
+    const text = describeBuilding(selected, places[id]);
     find('card-title').textContent = text.title;
     showAddress();
     find('card-size').textContent = text.size;
