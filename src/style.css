@@ -217,10 +217,8 @@ header p {
 }
 
 .place-name.small {
-  padding: 2px 7px 3px;
-  border-radius: 7px;
-  font-size: 0.75rem;
-  font-weight: 600;
+  padding: 1px 6px 2px;
+  font-size: 0.9375rem;
 }
 
 .place-name::before {
