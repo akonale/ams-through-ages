@@ -3,15 +3,9 @@ import type { BuildingCollection, BuildingProps } from '../data/buildings';
 import { eraColor } from '../map/eras';
 import { addSelection, pickBuilding } from '../map/selection';
 import type { Clock } from '../time/clock';
-import { riseAmount, riseStart } from '../time/rise';
+import { riseAtProgress, riseStart, riseStartProgress, type RiseTiming } from '../time/rise';
 import { describeBuilding } from './describe';
 import { find, svg } from './dom';
-
-export interface CardOptions {
-  startYear: number;
-  /** How many years a building takes to rise; 0 with reduced motion. */
-  riseYears: number;
-}
 
 /** "Watch it rise" starts this many years earlier, so there is a moment to look. */
 const LEAD_YEARS = 6;
@@ -21,7 +15,7 @@ export function connectCard(
   map: Map,
   data: BuildingCollection,
   clock: Clock,
-  { startYear, riseYears }: CardOptions,
+  timing: RiseTiming,
 ): void {
   const card = find('card');
   const replay = find('card-replay');
@@ -36,8 +30,11 @@ export function connectCard(
   };
   const updateRise = () => {
     if (!selected) return;
-    const { year } = clock.current;
-    selection.setRise(selected.year === null ? 1 : riseAmount(startOf(selected), year, riseYears));
+    const { id, year } = selected;
+    const now = timing.pacing.progressAt(clock.current.year);
+    selection.setRise(
+      year === null ? 1 : riseAtProgress(riseStartProgress(id, year, timing), now, timing.duration),
+    );
   };
 
   function close(): void {
@@ -57,7 +54,7 @@ export function connectCard(
     find('card-use').textContent = text.use;
     find('card-note').textContent = text.note;
     find('card-note').hidden = !text.note;
-    replay.hidden = startOf(selected) < startYear;
+    replay.hidden = startOf(selected) < timing.startYear;
     find<SVGSVGElement>('card-drawing').replaceChildren(...drawBuilding(selected));
     card.hidden = false;
     card.focus({ preventScroll: true });
@@ -71,7 +68,7 @@ export function connectCard(
     const below = tap.y - (card.offsetTop - margin);
     if (below <= 0 || tap.x >= right) return;
     const narrow = card.offsetWidth < map.getContainer().clientWidth * 0.6;
-    map.panBy(narrow ? [tap.x - right, 0] : [0, below], { duration: riseYears === 0 ? 0 : 400 });
+    map.panBy(narrow ? [tap.x - right, 0] : [0, below], { duration: timing.duration === 0 ? 0 : 400 });
   }
 
   map.on('click', ({ point }) => {

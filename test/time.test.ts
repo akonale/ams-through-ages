@@ -6,9 +6,11 @@ describe('rising', () => {
   it('starts in the construction year, or within two years for round dates', () => {
     for (let i = 0; i < 500; i++) {
       expect(Math.floor(riseStart(`b${i}`, 1893))).toBe(1893);
-      const start = riseStart(`b${i}`, 1750);
-      expect(start).toBeGreaterThanOrEqual(1750);
-      expect(start).toBeLessThan(1752);
+      for (const year of [1750, 1905]) {
+        const start = riseStart(`b${i}`, year);
+        expect(start).toBeGreaterThanOrEqual(year);
+        expect(start).toBeLessThan(year + 2);
+      }
     }
   });
 
@@ -42,6 +44,21 @@ describe('pacing', () => {
       expect(pacing.yearAt(p)).toBeGreaterThan(last);
       last = pacing.yearAt(p);
     }
+  });
+
+  it('changes speed gradually around a boom', () => {
+    const boom = createPacing(new Array<number>(600).fill(1905), 1600, 2033);
+    const speeds = Array.from(
+      { length: 86 },
+      (_, i) => 1 / (boom.progressAt(1605 + i * 5) - boom.progressAt(1600 + i * 5)),
+    );
+    // Even the emptiest years get a fair part of the minute.
+    expect(Math.max(...speeds)).toBeLessThan(300);
+    expect(boom.progressAt(1915) - boom.progressAt(1895)).toBeGreaterThan(0.5);
+  });
+
+  it('runs evenly when there are no buildings', () => {
+    expect(createPacing([], 1600, 2000).yearAt(0.5)).toBeCloseTo(1800, 6);
   });
 
   it('converts back and forth', () => {

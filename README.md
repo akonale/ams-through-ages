@@ -28,9 +28,9 @@ Every push to `main` is tested, built and published to GitHub Pages
 | `pipeline/` | Python scripts that build that file, and the report they write |
 | `src/data/` | Loads and checks the building file |
 | `src/time/clock.ts` | The one source of time. Map, controls and sound subscribe to it |
-| `src/time/pacing.ts` | Gives busy decades more playing time |
+| `src/time/pacing.ts` | Gives busy periods more playing time |
 | `src/time/rise.ts` | When each building starts to rise, and how |
-| `src/map/` | Ground map, building layer, era colours |
+| `src/map/` | Ground map, building layer, era colours, roads that fade back in time, the limits of the area |
 | `src/sound/score.ts` | Writes the song in advance: which note, when, how loud |
 | `src/sound/instruments.ts` | The four voices, from low harp (old) to glass bells (new) |
 | `src/sound/sound.ts` | Plays the song along with the clock, and mutes it |

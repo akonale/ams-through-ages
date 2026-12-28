@@ -1,7 +1,8 @@
 import type { ExpressionSpecification, Map } from 'maplibre-gl';
 import type { BuildingCollection } from '../data/buildings';
-import { riseAmount, riseStart } from '../time/rise';
+import { riseStartProgress, type RiseTiming } from '../time/rise';
 import { eraColor, UNKNOWN_OPACITY } from './eras';
+import { createRiseTracker } from './rise-tracker';
 
 export const BUILDINGS_LAYER = 'buildings';
 const SOURCE = 'buildings';
@@ -9,23 +10,16 @@ const BUILDING_CREDITS =
   '<a href="https://docs.3dbag.nl/en/copyright/" target="_blank">© 3DBAG by tudelft3d and 3DGI</a> ' +
   '(<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank">CC BY 4.0</a>), BAG / Kadaster';
 
-interface Rising {
-  id: string;
-  start: number;
-  /** The last amount sent to the map, to skip buildings that did not change. */
-  shown: number;
-}
-
 /**
  * Draws the buildings and returns a function that shows them at a given year.
  *
  * Each building carries a `rise` feature state from 0 to 1. Only buildings
- * whose value changed are sent to the map, so most frames touch very few.
+ * whose height visibly changed are sent to the map, so most frames touch few.
  */
 export function addBuildings(
   map: Map,
   data: BuildingCollection,
-  riseYears: number,
+  timing: RiseTiming,
 ): (year: number) => void {
   map.addSource(SOURCE, {
     type: 'geojson',
@@ -69,16 +63,15 @@ export function addBuildings(
     },
   });
 
-  const rising: Rising[] = data.features.flatMap(({ properties: { id, year } }) =>
-    year === null ? [] : [{ id, start: riseStart(id, year), shown: 0 }],
+  const track = createRiseTracker(
+    data.features.flatMap(({ properties: { id, year, height } }) =>
+      year === null ? [] : [{ id, height, start: riseStartProgress(id, year, timing) }],
+    ),
+    timing.duration,
   );
 
-  return (year) => {
-    for (const building of rising) {
-      const amount = riseAmount(building.start, year, riseYears);
-      if (amount === building.shown) continue;
-      building.shown = amount;
-      map.setFeatureState({ source: SOURCE, id: building.id }, { rise: amount });
-    }
-  };
+  return (year) =>
+    track(timing.pacing.progressAt(year), (id, rise) =>
+      map.setFeatureState({ source: SOURCE, id }, { rise }),
+    );
 }

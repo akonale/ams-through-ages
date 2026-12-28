@@ -7,13 +7,16 @@ import {
   GROUND_STYLE_URL,
   PLACE,
   PLAY_SECONDS,
-  RISE_YEARS,
+  RISE_SECONDS,
 } from './config';
 import { loadBuildings } from './data/buildings';
+import { createArea } from './map/area';
 import { addBuildings } from './map/buildings-layer';
 import { createMap } from './map/create-map';
 import { connectDrift } from './map/drift';
+import { createRoadFade } from './map/fade-roads';
 import { loadGround } from './map/ground';
+import { addVeil } from './map/veil';
 import { writeScore } from './sound/score';
 import { Sound } from './sound/sound';
 import { Clock } from './time/clock';
@@ -37,24 +40,33 @@ async function start(): Promise<void> {
   if (buildings.sample) showNotice('Test version: these buildings are made up');
   if (!ground.real) showNotice('The street map could not be loaded');
 
-  const map = await createMap(document.getElementById('map')!, ground.style, PLACE);
+  const area = createArea(buildings);
+  const map = await createMap(document.getElementById('map')!, ground.style, PLACE, area);
+  addVeil(map, area);
 
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const riseYears = reducedMotion ? 0 : RISE_YEARS;
-  const showYear = addBuildings(map, buildings, riseYears);
-
   const dated = buildings.features.flatMap(({ properties: { id, year } }) =>
     year === null ? [] : [{ id, year }],
   );
   const years = dated.map(({ year }) => year);
   const pacing = createPacing(years, PLACE.startYear, CLOCK_END);
+  const rising = {
+    pacing,
+    startYear: PLACE.startYear,
+    duration: reducedMotion ? 0 : RISE_SECONDS / PLAY_SECONDS,
+  };
+  const showBuildings = addBuildings(map, buildings, rising);
+  const fadeRoads = createRoadFade(map, PLACE.startYear, END_YEAR, reducedMotion);
   const clock = new Clock({
     pacing,
     startYear: PLACE.startYear,
     endYear: CLOCK_END,
     playSeconds: PLAY_SECONDS,
   });
-  clock.subscribe(({ year }) => showYear(year));
+  clock.subscribe(({ year }) => {
+    showBuildings(year);
+    fadeRoads(year);
+  });
   connectControls(clock, {
     startYear: PLACE.startYear,
     endYear: END_YEAR,
@@ -64,7 +76,7 @@ async function start(): Promise<void> {
   });
   connectImmersion(map, clock);
   if (!reducedMotion) connectDrift(map, clock);
-  connectCard(map, buildings, clock, { startYear: PLACE.startYear, riseYears });
+  connectCard(map, buildings, clock, rising);
 
   const score = writeScore(buildings, {
     pacing,
