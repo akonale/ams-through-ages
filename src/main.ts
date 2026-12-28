@@ -30,6 +30,7 @@ import { createRoadFade } from './map/fade-roads';
 import { loadGround } from './map/ground';
 import { addOldCity } from './map/old-city';
 import { readShapes } from './map/shapes';
+import { keepSteady } from './map/steady';
 import { addVeil } from './map/veil';
 import { addWaterLines } from './map/water-lines';
 import { writeScore } from './sound/score';
@@ -124,6 +125,11 @@ async function start(): Promise<void> {
   if (!reducedMotion) connectDrift(map, clock, () => mapCovered);
   // Nothing waits for the addresses: the card shows them once they are in.
   const addresses = loadAddresses(ADDRESSES_URL);
+  keepSteady(
+    clock,
+    [() => map.setPixelRatio(Math.max(1, map.getPixelRatio() * 0.65)), view.simplify],
+    () => mapCovered,
+  );
   connectCard(map, buildings, clock, rising, view.select, street.visit, addresses);
 
   const score = writeScore(buildings, {

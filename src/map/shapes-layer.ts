@@ -200,6 +200,8 @@ export interface ShapesLayer {
   setNow(progress: number): void;
   /** Turns one building white, or none. */
   select(id: string | null): void;
+  /** Leaves out the shadows and outlines, for slow devices. */
+  simplify(): void;
 }
 
 /**
@@ -236,6 +238,7 @@ export function createShapesLayer(
 
   let now = 0;
   let selected = -1;
+  let simple = false;
   let draw: ((options: CustomRenderMethodInput) => void) | null = null;
   let drawInk: ((edges: Uint32Array) => void) | null = null;
   let edges: Uint32Array | null = null;
@@ -275,6 +278,10 @@ export function createShapesLayer(
     },
     select(id) {
       selected = id === null ? -1 : shapes.ids.indexOf(id);
+      map.triggerRepaint();
+    },
+    simplify() {
+      simple = true;
       map.triggerRepaint();
     },
   };
@@ -339,6 +346,21 @@ export function createShapesLayer(
       gl.texParameteri(gl.TEXTURE_2D, side, gl.NEAREST);
     }
 
+    // Shadows lie on the ground, behind the bridges drawn before. Taking the
+    // darkest of two colours keeps them even where they overlap.
+    const castShadows = () => {
+      gl.uniform1i(at.pass, PASS.shadows);
+      gl.disable(gl.CULL_FACE);
+      gl.depthMask(false);
+      gl.enable(gl.BLEND);
+      gl.blendEquation(gl.MIN);
+      gl.bindVertexArray(shadows);
+      gl.drawElements(gl.TRIANGLES, lit.length, gl.UNSIGNED_INT, 0);
+      gl.bindVertexArray(faces);
+      gl.blendEquation(gl.FUNC_ADD);
+      gl.depthMask(true);
+    };
+
     return ({ defaultProjectionData, fov }) => {
       gl.useProgram(program);
       gl.bindVertexArray(faces);
@@ -354,18 +376,7 @@ export function createShapesLayer(
       const distance = map.getContainer().clientHeight / 2 / Math.tan(fov / 2);
       gl.uniform1f(at.sharpness, distance * pixelsPerMetre(map.getZoom(), shapes.origin[1]));
 
-      // Shadows lie on the ground, behind the bridges drawn before. Taking the darkest of two
-      // colours keeps them even where they overlap.
-      gl.uniform1i(at.pass, PASS.shadows);
-      gl.disable(gl.CULL_FACE);
-      gl.depthMask(false);
-      gl.enable(gl.BLEND);
-      gl.blendEquation(gl.MIN);
-      gl.bindVertexArray(shadows);
-      gl.drawElements(gl.TRIANGLES, lit.length, gl.UNSIGNED_INT, 0);
-      gl.bindVertexArray(faces);
-      gl.blendEquation(gl.FUNC_ADD);
-      gl.depthMask(true);
+      if (!simple) castShadows();
 
       gl.uniform1i(at.pass, PASS.faces);
       // North is up here and down on the web map, so fronts turn the other way.
@@ -387,7 +398,7 @@ export function createShapesLayer(
       gl.uniform1f(at.opacity, UNKNOWN_OPACITY);
       draw();
 
-      if (ink) {
+      if (ink && !simple) {
         gl.uniform1i(at.pass, PASS.ink);
         gl.bindVertexArray(ink);
         gl.depthMask(false);
