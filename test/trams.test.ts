@@ -60,6 +60,13 @@ describe('line colours', () => {
     }
   });
 
+  it('gives every numbered line a colour once there were line colours', () => {
+    const grey = all.flatMap((tram) =>
+      tram.kind === 'line' && !tram.closed && !tram.sign && tram.from >= 1903 ? [tram.line] : [],
+    );
+    expect(new Set(grey)).toEqual(new Set(['Haarlem']));
+  });
+
   it('is grey without a line colour', () => {
     expect(stripes({})).toEqual([{ color: NO_LINE_COLOR, width: 1, offset: 0 }]);
   });

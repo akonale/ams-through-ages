@@ -25,24 +25,25 @@
     "23": { "title": "Line 23, amsterdamsetrams.nl", "url": "https://www.amsterdamsetrams.nl/lijnen/lijn23.htm" },
     "works": { "title": "Rozengracht-Raadhuisstraat, omleidingen, gemeente Amsterdam", "url": "https://www.amsterdam.nl/projecten/oranje-loper/werkzaamheden/raadhuisstraat/" },
     "colours": { "title": "Amsterdamse lijnkleuren, amsterdamsetrams.nl", "url": "https://www.amsterdamsetrams.nl/allerlei/lijnkleuren.htm" },
-    "colours-now": { "title": "Trams in Amsterdam, Wikipedia", "url": "https://en.wikipedia.org/wiki/Trams_in_Amsterdam" }
+    "signs": { "title": "Lijnkleuren, Electrische Museumtramlijn Amsterdam", "url": "https://www.museumtramlijn.org/lijnkleuren/" },
+    "7-colour": { "title": "Tramlijn 7, Dutch Wikipedia", "url": "https://nl.wikipedia.org/wiki/Tramlijn_7_(Amsterdam)" },
+    "17-colour": { "title": "Tramlijn 17, Dutch Wikipedia", "url": "https://nl.wikipedia.org/wiki/Tramlijn_17_(Amsterdam)" },
+    "19-colour": { "title": "Tramlijn 19, Dutch Wikipedia", "url": "https://nl.wikipedia.org/wiki/Tramlijn_19_(Amsterdam)" }
   },
   "colours": {
     "3": [{ "from": "1903-01-01", "sign": "yellow", "source": "colours" }],
     "5": [{ "from": "1903-01-01", "sign": "green/yellow", "split": "horizontal", "source": "colours" }],
     "6": [{ "from": "1922-05-22", "sign": "green/yellow/green", "split": "vertical", "source": "colours" }],
-    "7": [
-      { "from": "1905-04-01", "sign": "blue", "source": "colours" },
-      { "from": "2018-07-22", "sign": "blue/white/blue/white/blue", "split": "horizontal", "source": "colours-now", "yearEstimated": true }
-    ],
+    "7": [{ "from": "1905-04-01", "sign": "blue", "square": "white/blue/white", "split": "horizontal", "source": "7-colour" }],
     "10": [{ "from": "1903-01-01", "sign": "red", "source": "10" }],
-    "12": [{ "from": "1977-10-16", "sign": "green/yellow/green", "split": "vertical", "source": "colours" }],
+    "12": [{ "from": "1977-10-16", "sign": "yellow/red", "split": "vertical", "source": "signs" }],
     "13": [{ "from": "1906-11-25", "sign": "white", "islands": "blue", "source": "colours" }],
     "14": [{ "from": "1910-05-26", "sign": "red/white", "split": "vertical", "source": "colours" }],
     "17": [
-      { "from": "1913-06-16", "sign": "red/green", "split": "horizontal", "source": "colours" },
-      { "from": "1914-01-01", "sign": "blue/yellow", "split": "diagonal", "source": "colours" }
+      { "from": "1913-06-16", "sign": "blue/yellow", "split": "diagonal", "source": "17-colour" },
+      { "from": "1914-04-11", "sign": "red/green", "split": "horizontal", "source": "17-colour" }
     ],
+    "19": [{ "from": "1925-07-23", "sign": "white/red", "split": "horizontal", "source": "19-colour" }],
     "20": [{ "from": "1922-11-07", "sign": "yellow/blue/yellow", "split": "vertical", "source": "colours" }],
     "23": [{ "from": "1921-08-04", "sign": "red/yellow/red", "split": "vertical", "source": "colours" }]
   },

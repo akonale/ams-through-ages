@@ -6,6 +6,8 @@ export type TramColor = 'red' | 'blue' | 'green' | 'yellow' | 'white';
 export interface LineColor {
   /** The parts of the square, from left to right or top to bottom, such as "green/yellow". */
   sign?: string;
+  /** The square on the sign, when it differs: that of line 7 has white bands to stand out. */
+  square?: string;
   split?: 'vertical' | 'horizontal' | 'diagonal';
   /** Colour of the small squares on the sign of line 13. */
   islands?: TramColor;

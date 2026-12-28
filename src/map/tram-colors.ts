@@ -24,14 +24,10 @@ export interface Stripe {
 export function stripes({ sign }: LineColor): Stripe[] {
   if (!sign) return [{ color: NO_LINE_COLOR, width: 1, offset: 0 }];
   const parts = sign.split('/') as TramColor[];
-  // Thin white stripes on a coloured sign must stay thin, or the colour washes out.
-  const share = parts.map((part) => (part === 'white' && parts.length > 3 ? 0.5 : 1));
-  const total = share.reduce((sum, value) => sum + value, 0);
-  let before = 0;
-  return parts.map((part, i) => {
-    const width = share[i]! / total;
-    const offset = before + width / 2 - 0.5;
-    before += width;
-    return { color: TRAM_COLORS[part], width, offset };
-  });
+  const width = 1 / parts.length;
+  return parts.map((part, i) => ({
+    color: TRAM_COLORS[part],
+    width,
+    offset: (i + 0.5) * width - 0.5,
+  }));
 }
