@@ -24,6 +24,15 @@
       </button>
       <output id="year-label" for="year"></output>
       <input id="year" type="range" step="1" aria-label="Year" disabled />
+      <button id="mute" type="button" aria-label="Mute sound" aria-pressed="false" hidden>
+        <svg class="icon-sound" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 9v6h4l5 4V5L8 9zM15 8.5v7a4 4 0 0 0 0-7z" />
+        </svg>
+        <svg class="icon-muted" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 9v6h4l5 4V5L8 9z" />
+          <path d="M16 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="2" />
+        </svg>
+      </button>
     </section>
     <script type="module" src="/src/main.ts"></script>
   </body>
