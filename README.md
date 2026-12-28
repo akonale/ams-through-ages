@@ -37,7 +37,10 @@ Every push to `main` is tested, built and published to GitHub Pages
 | `src/sound/sound.ts` | Plays the song along with the clock, and mutes it |
 | `src/map/ground-colors.ts` | Repaints the street map to match the page |
 | `src/map/drift.ts` | Turns the camera slowly while time plays |
-| `src/map/selection.ts` | Finds and highlights a tapped building |
+| `src/map/shapes.ts` | Reads the real walls and roofs and turns them into one mesh |
+| `src/map/shapes-layer.ts` | Draws that mesh on the map with WebGL, rising by year |
+| `src/map/buildings-layer.ts` | Picks the real shapes, or plain blocks when they cannot load |
+| `src/map/selection.ts` | Finds a tapped building |
 | `src/street/connect.ts` | The street view: opening, closing, and where a visitor lands |
 | `src/street/scene.ts` | Draws the street with three.js. Loads only when someone goes down to the street |
 | `src/street/materials.ts` | Shaders for bricks, windows, ground, water and sky |
@@ -60,6 +63,7 @@ last less than a second. In a long decade, keep events a few years apart.
 ```
 pip install -r pipeline/requirements.txt
 python3 pipeline/build.py                  # rewrites the data file and the report
+python3 pipeline/shapes.py                 # rewrites the shapes on the map, run after build.py
 python3 pipeline/street.py                 # rewrites the street view data
 python3 -m unittest discover pipeline      # tests of the cleaning rules
 ```
@@ -78,6 +82,15 @@ about ten.
 
 Height is `b3_h_dak_70p - b3_h_maaiveld`. Demolished, planned and never-built
 records are left out.
+
+## Shapes on the map
+
+`public/data/shapes.bin` holds the walls and roofs of every building (3DBAG,
+detail level 2.2), about 1.5 MB. `pipeline/shapes.py` describes and writes the
+format. Corners are rounded to 5 cm. Buildings that 3DBAG has no shape for are
+plain blocks. The shapes are today's: a building keeps them from the year it
+rises, also if its roof was changed later. Its buildings must match
+`buildings.geojson`, and `npm test` checks that.
 
 ## Street view
 

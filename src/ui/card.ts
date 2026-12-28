@@ -1,9 +1,9 @@
 import type { Map } from 'maplibre-gl';
 import type { BuildingCollection, BuildingProps } from '../data/buildings';
 import { eraColor } from '../map/eras';
-import { addSelection, pickBuilding } from '../map/selection';
+import { pickBuilding } from '../map/selection';
 import type { Clock } from '../time/clock';
-import { riseAtProgress, riseStart, riseStartProgress, type RiseTiming } from '../time/rise';
+import { riseStart, type RiseTiming } from '../time/rise';
 import { describeBuilding } from './describe';
 import { find, svg } from './dom';
 
@@ -16,12 +16,13 @@ export function connectCard(
   data: BuildingCollection,
   clock: Clock,
   timing: RiseTiming,
+  /** Makes one building stand out on the map. */
+  highlight: (id: string | null) => void,
   /** Goes down to the street in front of a place. */
   visit: (lngLat: [number, number]) => void,
 ): void {
   const card = find('card');
   const replay = find('card-replay');
-  const selection = addSelection(map);
   const byId = new globalThis.Map(data.features.map((f) => [f.properties.id, f]));
   let selected: BuildingProps | null = null;
 
@@ -30,19 +31,11 @@ export function connectCard(
     const building = byId.get(id);
     return building !== undefined && startOf(building.properties) <= clock.current.year;
   };
-  const updateRise = () => {
-    if (!selected) return;
-    const { id, year } = selected;
-    const now = timing.pacing.progressAt(clock.current.year);
-    selection.setRise(
-      year === null ? 1 : riseAtProgress(riseStartProgress(id, year, timing), now, timing.duration),
-    );
-  };
 
   function close(): void {
     if (!selected) return;
     selected = null;
-    selection.show(null);
+    highlight(null);
     if (card.contains(document.activeElement)) map.getCanvas().focus({ preventScroll: true });
     card.hidden = true;
   }
@@ -60,8 +53,7 @@ export function connectCard(
     find<SVGSVGElement>('card-drawing').replaceChildren(...drawBuilding(selected));
     card.hidden = false;
     card.focus({ preventScroll: true });
-    selection.show(feature);
-    updateRise();
+    highlight(id);
 
     // Keep the tapped building in view when the card would cover it: move the
     // map up behind a full-width card, or sideways next to a narrow one.
@@ -100,7 +92,6 @@ export function connectCard(
     close();
     visit([middle(0), middle(1)]);
   });
-  clock.subscribe(updateRise);
 }
 
 /** A simple front next to a person of 1.75 m, both to the same scale. */

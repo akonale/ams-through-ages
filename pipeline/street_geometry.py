@@ -118,8 +118,13 @@ def triangulate(rings: list[np.ndarray], normal: np.ndarray) -> np.ndarray:
     return triangles
 
 
-def building_surfaces(item: dict, ground: float) -> tuple[list[Surface], list[Facade]]:
-    """Walls and roofs of one building from its most detailed 3DBAG shape."""
+def building_surfaces(
+    item: dict, ground: float, simplify: bool = True
+) -> tuple[list[Surface], list[Facade]]:
+    """Walls and roofs of one building from its most detailed 3DBAG shape.
+
+    Leaving out needless corners saves space, but opens hairline cracks.
+    """
     vertices = item["vertices"]
     surfaces: list[Surface] = []
     facades: list[Facade] = []
@@ -133,7 +138,9 @@ def building_surfaces(item: dict, ground: float) -> tuple[list[Surface], list[Fa
                 kind = semantics["surfaces"][value]["type"]
                 if kind == "GroundSurface":
                     continue
-                rings = [drop_straight_corners(vertices[ring]) for ring in boundary]
+                rings = [vertices[ring] for ring in boundary]
+                if simplify:
+                    rings = [drop_straight_corners(ring) for ring in rings]
                 rings = [ring for ring in rings if len(ring) >= 3]
                 if not rings:
                     continue

@@ -22,7 +22,8 @@ import {
   type BufferGeometry,
 } from 'three';
 import type { RiseTiming } from '../time/rise';
-import { fetchUnzipped, readCell, type Cell, type StreetBuilding } from './cell';
+import { fetchUnzipped } from '../data/unzip';
+import { readCell, type Cell, type StreetBuilding } from './cell';
 import { buildEdges, buildGround, buildHouses, LEVEL, startOf } from './geometry';
 import {
   createEdgeMaterial,
