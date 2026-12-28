@@ -414,7 +414,8 @@ header p {
   margin-top: -8px;
 }
 
-#card-replay {
+#card-replay,
+#card-street {
   min-height: 44px;
   margin-top: 10px;
   padding: 0 18px;

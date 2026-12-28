@@ -37,6 +37,11 @@ Every push to `main` is tested, built and published to GitHub Pages
 | `src/map/ground-colors.ts` | Repaints the street map to match the page |
 | `src/map/drift.ts` | Turns the camera slowly while time plays |
 | `src/map/selection.ts` | Finds and highlights a tapped building |
+| `src/street/connect.ts` | The street view: opening, closing, and where a visitor lands |
+| `src/street/scene.ts` | Draws the street with three.js. Loads only when someone goes down to the street |
+| `src/street/materials.ts` | Shaders for bricks, windows, ground, water and sky |
+| `src/street/walking.ts` | Drag, tap and arrow keys |
+| `src/street/cell.ts`, `geometry.ts` | Read a square of street data and turn it into meshes |
 | `src/ui/` | Timeline, play and mute buttons, tap card, About panel with the credits |
 
 New parts should use `clock.subscribe()`, which passes the new and
@@ -47,20 +52,40 @@ the previous state, and `riseStart()` for the exact moment a building appears.
 ```
 pip install -r pipeline/requirements.txt
 python3 pipeline/build.py                  # rewrites the data file and the report
+python3 pipeline/street.py                 # rewrites the street view data
 python3 -m unittest discover pipeline      # tests of the cleaning rules
 ```
 
 Downloads are kept in `pipeline/cache/`, which is not in git. Delete it to fetch
-fresh data. A first run takes about a minute.
+fresh data. A first run of `build.py` takes about a minute, and of `street.py`
+about ten.
 
 | Source | Gives | Licence |
 |---|---|---|
 | BAG, via `api.pdok.nl` | Outline, year, use, status | Public domain |
 | 3DBAG by tudelft3d and 3DGI, via `api.3dbag.nl` (redirects to `archive.3dbag.nl`) | Height, floors, roof | CC BY 4.0 |
 | CBS neighbourhoods 2025, via `api.pdok.nl` | The boundary of the Jordaan | CC BY 4.0 |
+| BGT, via `api.pdok.nl` | Streets, canals, bridges and trees in the street view | CC0 |
+| NWB, via `api.pdok.nl` | Street names in the street view | CC0 |
 
 Height is `b3_h_dak_70p - b3_h_maaiveld`. Demolished, planned and never-built
 records are left out.
+
+## Street view
+
+`public/data/street/` holds the neighbourhood in squares of 100 m, so a visitor
+only loads what is near. `pipeline/street.py` writes them and `src/street/cell.ts`
+reads them.
+
+| Real | Made up |
+|---|---|
+| Shape, roof, year, floors and use of each building | Windows, doors, bricks and colours, drawn to suit the period |
+| Streets, canals, bridges, tree positions and street names, as they are today | Size and shape of the trees |
+| Which walls stand free, face a street, or touch a neighbour | The meadow before 1612, when the Jordaan was laid out |
+
+Canals that were filled in later, such as the Rozengracht, are shown as today's
+street in every year. A phone that cannot keep up gets fewer pixels and no
+reflections, see `QUALITY` in `src/street/scene.ts`.
 
 ## Sound
 

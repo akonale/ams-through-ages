@@ -15,6 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlencode
 
+import numpy as np
 from pyproj import Transformer
 
 CACHE = Path(__file__).parent / "cache"
@@ -29,6 +30,9 @@ ATTEMPTS = 4
 # 3DBAG sends full 3D shapes, so ask for small squares, a few at a time.
 CELL_METRES = 200
 PARALLEL = 4
+
+BGT = "https://api.pdok.nl/lv/bgt/ogc/v1/collections"
+ROADS = "https://api.pdok.nl/rws/nationaal-wegenbestand-wegen/ogc/v1/collections/wegvakken/items"
 
 TO_DUTCH_GRID = Transformer.from_crs("EPSG:4326", "EPSG:28992", always_xy=True)
 
@@ -64,9 +68,20 @@ def get_all_pages(url: str) -> list[dict]:
     features: list[dict] = []
     while url:
         page = get_json(url)
+        place_corners(page)
         features += page["features"]
         url = next((link["href"] for link in page["links"] if link["rel"] == "next"), "")
     return features
+
+
+def place_corners(page: dict) -> None:
+    """3DBAG packs corners as whole numbers, with a different origin on every page."""
+    transform = page.get("metadata", {}).get("transform")
+    if not transform:
+        return
+    for feature in page["features"]:
+        packed = np.array(feature["vertices"], dtype=float).reshape(-1, 3)
+        feature["corners"] = packed * transform["scale"] + transform["translate"]
 
 
 def _query(base: str, bbox, **extra) -> str:
@@ -86,19 +101,55 @@ def fetch_buildings(bbox) -> list[dict]:
     return get_all_pages(_query(BAG, bbox, f="json", limit=1000))
 
 
-def fetch_shapes(bbox) -> dict[str, dict]:
-    """3DBAG attributes (height, floors, roof) by BAG id."""
+def _shape_pages(bbox):
+    """3DBAG buildings around a longitude/latitude box, one small square at a time."""
     west, south, east, north = TO_DUTCH_GRID.transform_bounds(*bbox)
     cells = [
         (x, y, x + CELL_METRES, y + CELL_METRES)
         for x in range(math.floor(west), math.ceil(east), CELL_METRES)
         for y in range(math.floor(south), math.ceil(north), CELL_METRES)
     ]
-    shapes: dict[str, dict] = {}
     with ThreadPoolExecutor(PARALLEL) as pool:
-        for features in pool.map(lambda c: get_all_pages(_query(BAG3D, c, limit=100)), cells):
-            for feature in features:
-                for key, item in feature["CityObjects"].items():
-                    if item["type"] == "Building":
-                        shapes[key.removeprefix(BAG3D_PREFIX)] = item["attributes"]
+        yield from pool.map(lambda c: get_all_pages(_query(BAG3D, c, limit=100)), cells)
+
+
+def fetch_shapes(bbox) -> dict[str, dict]:
+    """3DBAG attributes (height, floors, roof) by BAG id."""
+    shapes: dict[str, dict] = {}
+    for features in _shape_pages(bbox):
+        for feature in features:
+            for key, item in feature["CityObjects"].items():
+                if item["type"] == "Building":
+                    shapes[key.removeprefix(BAG3D_PREFIX)] = item["attributes"]
     return shapes
+
+
+def fetch_solids(bbox) -> dict[str, dict]:
+    """Full 3DBAG shapes by BAG id: attributes, parts, and corners on the Dutch grid."""
+    solids: dict[str, dict] = {}
+    for features in _shape_pages(bbox):
+        for feature in features:
+            objects = feature["CityObjects"]
+            for key, item in objects.items():
+                if item["type"] == "Building":
+                    solids[key.removeprefix(BAG3D_PREFIX)] = {
+                        "attributes": item["attributes"],
+                        "parts": [objects[child] for child in item.get("children", [])],
+                        "vertices": feature["corners"],
+                    }
+    return solids
+
+
+def fetch_ground(collection: str, bbox) -> list[dict]:
+    """Current records of one BGT collection, the large-scale map of the Netherlands."""
+    return [
+        feature
+        for feature in get_all_pages(_query(f"{BGT}/{collection}/items", bbox, f="json", limit=1000))
+        if not feature["properties"].get("eind_registratie")
+        and not feature["properties"].get("termination_date")
+    ]
+
+
+def fetch_roads(bbox) -> list[dict]:
+    """Centre lines of the streets with their names (NWB)."""
+    return get_all_pages(_query(ROADS, bbox, f="json", limit=1000))
