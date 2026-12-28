@@ -368,6 +368,92 @@ header p {
   margin-right: -9px;
 }
 
+/* Events */
+
+/* Headlines from the city's history, just above the timeline. */
+#events {
+  position: absolute;
+  z-index: 2;
+  bottom: calc(var(--dock, 200px) - 30px);
+  left: calc(16px + env(safe-area-inset-left));
+  max-width: min(400px, calc(100% - 32px));
+  pointer-events: none;
+}
+
+/* A tapped building takes this place. */
+#stage:has(#card:not([hidden])) #events,
+[data-street] #stage:has(#street-tag:not([hidden])) #events {
+  visibility: hidden;
+}
+
+/* The hint in the street moves up to make room. */
+#stage:has(#events:not([hidden])) #street-hint {
+  margin-bottom: 150px;
+}
+
+#events-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  /* Readable over roofs as well as streets, without a box in the way. */
+  text-shadow:
+    0 0 14px var(--panel),
+    0 0 8px var(--panel),
+    0 0 5px var(--panel),
+    0 0 4px var(--panel),
+    0 0 3px var(--panel),
+    0 0 2px var(--panel),
+    0 0 1px var(--panel);
+}
+
+#events-list li {
+  margin-top: 4px;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+#events-list li:last-child {
+  font-size: 1.25rem;
+  font-weight: 700;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+#events-list b {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* When time stands still, only the latest event stays, and opens up. */
+#events:has(#event-detail:not([hidden])) {
+  padding: 12px 16px 4px;
+  border-radius: 18px;
+  background: white;
+  pointer-events: auto;
+}
+
+#events:has(#event-detail:not([hidden])) li {
+  margin: 0;
+  text-shadow: none;
+  cursor: auto;
+}
+
+#events:has(#event-detail:not([hidden])) li:not(:last-child) {
+  display: none;
+}
+
+#event-detail p {
+  margin: 4px 0 0;
+}
+
+#event-source {
+  display: inline-block;
+  padding: 10px 16px 10px 0;
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+}
+
 /* Tap card */
 
 #card {
@@ -533,6 +619,17 @@ header p {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  #events-list li:last-child {
+    animation: event-arrive 300ms ease-out;
+  }
+
+  @keyframes event-arrive {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
+
   /* Invites the first tap, then stops for good. */
   #play:not(:disabled, [data-used])::after {
     position: absolute;

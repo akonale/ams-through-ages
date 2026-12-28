@@ -23,6 +23,7 @@ Every push to `main` is tested, built and published to GitHub Pages
 | Path | What it does |
 |---|---|
 | `config/place.json` | The place: name, CBS neighbourhood code, bounding box, camera, first year. Change this to switch neighbourhood, then run the pipeline |
+| `config/events.json` | What happened in the city: year, headline, one sentence, and the page that confirms it. Belongs to the place |
 | `src/config.ts` | Other settings: play time, rise time, addresses |
 | `public/data/buildings.geojson` | The buildings, in the format below |
 | `pipeline/` | Python scripts that build that file, and the report they write |
@@ -46,6 +47,13 @@ Every push to `main` is tested, built and published to GitHub Pages
 
 New parts should use `clock.subscribe()`, which passes the new and
 the previous state, and `riseStart()` for the exact moment a building appears.
+
+## Events
+
+`config/events.json` holds at least one event for every decade. Never add one
+from memory: open a page that confirms the year and the facts, and put its
+address in `source`. Headlines have at most 40 characters, because some decades
+last less than a second. In a long decade, keep events a few years apart.
 
 ## Refresh the building data
 

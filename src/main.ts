@@ -11,6 +11,7 @@ import {
   STREET_URL,
 } from './config';
 import { loadBuildings } from './data/buildings';
+import { EVENTS } from './data/events';
 import { createArea } from './map/area';
 import { addBuildings } from './map/buildings-layer';
 import { createMap } from './map/create-map';
@@ -27,6 +28,7 @@ import { riseStart } from './time/rise';
 import { connectAbout } from './ui/about';
 import { connectCard } from './ui/card';
 import { connectControls, showNotice } from './ui/controls';
+import { connectEvents } from './ui/events';
 import { connectImmersion } from './ui/immersion';
 import { connectMute, readMuted } from './ui/mute';
 
@@ -91,6 +93,7 @@ async function start(): Promise<void> {
     years,
     starts: dated.map(({ id, year }) => riseStart(id, year)),
   });
+  connectEvents(clock, EVENTS, CLOCK_END);
   connectImmersion(map, clock);
   if (!reducedMotion) connectDrift(map, clock, () => mapCovered);
   connectCard(map, buildings, clock, rising, street.visit);
