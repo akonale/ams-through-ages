@@ -34,7 +34,9 @@ Every push to `main` is tested, built and published to GitHub Pages
 | `src/sound/score.ts` | Writes the song in advance: which note, when, how loud |
 | `src/sound/instruments.ts` | The four voices, from low harp (old) to glass bells (new) |
 | `src/sound/sound.ts` | Plays the song along with the clock, and mutes it |
-| `src/ui/` | Play button, slider, mute button, notices |
+| `src/map/ground-colors.ts` | Repaints the street map to match the page |
+| `src/map/selection.ts` | Finds and highlights a tapped building |
+| `src/ui/` | Timeline, play and mute buttons, tap card, About panel with the credits |
 
 New parts should use `clock.subscribe()`, which passes the new and
 the previous state, and `riseStart()` for the exact moment a building appears.

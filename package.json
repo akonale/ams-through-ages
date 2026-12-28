@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource-variable/gabarito": "^6.0.0",
     "maplibre-gl": "^6.23.1"
   },
   "devDependencies": {
