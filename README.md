@@ -87,9 +87,10 @@ records are left out.
 ## Shapes on the map
 
 `public/data/shapes.bin` holds the walls and roofs of every building (3DBAG,
-detail level 2.2), about 1.5 MB. `pipeline/shapes.py` describes and writes the
+detail level 2.2), about 1.7 MB. `pipeline/shapes.py` describes and writes the
 format. Corners are rounded to 5 cm. Buildings that 3DBAG has no shape for are
-plain blocks. The shapes are today's: a building keeps them from the year it
+plain blocks. Windows are made up: they are drawn on walls that stand free, in as
+many rows as the registered number of floors. The shapes are today's: a building keeps them from the year it
 rises, also if its roof was changed later. Its buildings must match
 `buildings.geojson`, and `npm test` checks that.
 

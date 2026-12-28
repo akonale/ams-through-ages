@@ -56,6 +56,20 @@ describe('building shapes', () => {
     expect(far / features.length).toBeLessThan(0.03);
   });
 
+  it('puts windows inside their own wall', () => {
+    const { vertices } = buildMesh(shapes, () => false);
+    const values = new Int16Array(vertices);
+    let corners = 0;
+    let outside = 0;
+    for (let at = 6; at < values.length; at += STRIDE / 2) {
+      if (values[at + 3] === 0) continue;
+      corners++;
+      if (values[at]! < -4 || values[at]! > values[at + 1]! + 4) outside++;
+    }
+    expect(corners).toBeGreaterThan(20_000);
+    expect(outside / corners).toBeLessThan(0.001);
+  });
+
   it('keeps solid buildings and mist apart, with roofs facing up', () => {
     const isMist = (building: number) => features[building]!.properties.year === null;
     const { vertices, indices, solidCount } = buildMesh(shapes, isMist);
