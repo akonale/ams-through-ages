@@ -3,6 +3,7 @@ import type { OldCity } from '../data/canals';
 import type { Pacing } from '../time/pacing';
 import { createPresence, type Lifetime } from '../time/presence';
 import type { Area } from './area';
+import { addBridges } from './bridges-layer';
 import { GROUND_COLORS } from './ground-colors';
 
 const TODAY = 'canals-today';
@@ -40,7 +41,7 @@ export interface OldCityTiming {
  */
 export function addOldCity(
   map: Map,
-  { canals, wall }: OldCity,
+  { canals, wall, bridges }: OldCity,
   area: Area,
   timing: OldCityTiming,
 ): (year: number) => void {
@@ -49,8 +50,8 @@ export function addOldCity(
     'source-layer' in layer &&
     layer.type !== 'symbol' &&
     ['water', 'waterway'].includes(layer['source-layer'] ?? '');
-  // Roads and bridges are drawn over today's water, but a canal that is now a
-  // street must cover that street.
+  // Water covers the roads: the bridges bring their own, and a canal that is now
+  // a street must cover that street.
   const firstRoad = layers.find(
     (layer) => 'source-layer' in layer && layer['source-layer'] === 'transportation',
   )?.id;
@@ -115,7 +116,7 @@ export function addOldCity(
     canals.features.filter(({ properties }) => properties.filled === null),
     canals.features.filter(({ properties }) => properties.filled !== null),
   ];
-  water(TODAY, still, firstRoad);
+  water(TODAY, still, firstName);
   water(FILLED, gone, firstName);
 
   const named = gone.filter(({ properties }) => properties.line !== null);
@@ -173,6 +174,8 @@ export function addOldCity(
     },
   });
 
+  const showBridges = addBridges(map, bridges, area, timing);
+
   const things = [
     presence(FIELDS, FIELDS, { from: null, goingFrom: timing.laidOut, gone: timing.laidOut }),
     ...canals.features.flatMap(({ properties: { id, dug, filled, filledUntil, line } }) => {
@@ -196,6 +199,7 @@ export function addOldCity(
       thing.shown = now;
       map.setFeatureState({ source: thing.source, id: thing.id }, { present: now });
     }
+    showBridges(progress);
     showStreetNames(
       things.filter(({ source, shown }) => source === NAMES && shown > 0).map(({ id }) => id),
     );
