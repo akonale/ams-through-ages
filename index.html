@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Street through time</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <main id="stage">
+      <div id="map"></div>
+      <header>
+        <h1 id="place"></h1>
+        <p>Buildings that still stand today</p>
+        <ul id="notices" role="status"></ul>
+      </header>
+    </main>
+    <section id="controls" aria-label="Time controls">
+      <button id="play" type="button" aria-label="Play" disabled>
+        <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z" /></svg>
+        <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M6 4h4v16H6zM14 4h4v16h-4z" />
+        </svg>
+      </button>
+      <output id="year-label" for="year"></output>
+      <input id="year" type="range" step="1" aria-label="Year" disabled />
+    </section>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

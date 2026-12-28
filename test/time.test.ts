@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+import { createPacing } from '../src/time/pacing';
+import { riseAmount, riseStart } from '../src/time/rise';
+
+describe('rising', () => {
+  it('starts in the construction year, or within two years for round dates', () => {
+    for (let i = 0; i < 500; i++) {
+      expect(Math.floor(riseStart(`b${i}`, 1893))).toBe(1893);
+      const start = riseStart(`b${i}`, 1750);
+      expect(start).toBeGreaterThanOrEqual(1750);
+      expect(start).toBeLessThan(1752);
+    }
+  });
+
+  it('spreads neighbouring ids over the whole range', () => {
+    const starts = Array.from({ length: 200 }, (_, i) => riseStart(`036310001216${8000 + i}`, 1750));
+    const firstHalf = starts.filter((start) => start < 1751).length;
+    expect(firstHalf).toBeGreaterThan(70);
+    expect(firstHalf).toBeLessThan(130);
+  });
+
+  it('goes from nothing to exactly full height', () => {
+    expect(riseAmount(1750, 1749.9, 5)).toBe(0);
+    expect(riseAmount(1750, 1752, 5)).toBeGreaterThan(0);
+    expect(riseAmount(1750, 1755, 5)).toBe(1);
+    expect(riseAmount(1750, 2026, 5)).toBe(1);
+  });
+
+  it('appears at once when motion is reduced', () => {
+    expect(riseAmount(1750, 1750, 0)).toBe(1);
+  });
+});
+
+describe('pacing', () => {
+  const pacing = createPacing([1750, 1751, 1752, 1753, 1890], 1600, 2033);
+
+  it('covers the whole range and never runs backwards', () => {
+    expect(pacing.yearAt(0)).toBe(1600);
+    expect(pacing.yearAt(1)).toBe(2033);
+    let last = 1600;
+    for (let p = 0.01; p <= 1; p += 0.01) {
+      expect(pacing.yearAt(p)).toBeGreaterThan(last);
+      last = pacing.yearAt(p);
+    }
+  });
+
+  it('converts back and forth', () => {
+    for (const year of [1600, 1666, 1750, 1755.5, 1999, 2033]) {
+      expect(pacing.yearAt(pacing.progressAt(year))).toBeCloseTo(year, 6);
+    }
+  });
+
+  it('gives a busy decade more time than a quiet one', () => {
+    const share = (from: number) => pacing.progressAt(from + 10) - pacing.progressAt(from);
+    expect(share(1750)).toBeGreaterThan(share(1650) * 2);
+  });
+});

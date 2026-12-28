@@ -1,0 +1,26 @@
+import place from '../config/place.json';
+
+type LngLat = [number, number];
+
+export interface PlaceConfig {
+  name: string;
+  city: string;
+  /** west, south, east, north in longitude/latitude */
+  bbox: [number, number, number, number];
+  camera: { center: LngLat; zoom: number; pitch: number; bearing: number };
+  /** First year on the slider. */
+  startYear: number;
+}
+
+/** The one place to change when switching neighbourhood: config/place.json. */
+export const PLACE = place as PlaceConfig;
+
+export const END_YEAR = new Date().getFullYear();
+export const PLAY_SECONDS = 60;
+/** How many years a building takes to reach full height. */
+export const RISE_YEARS = 5;
+/** The clock runs a little past today, so the newest buildings can finish rising. */
+export const CLOCK_END = END_YEAR + RISE_YEARS + 2;
+
+export const GROUND_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
+export const BUILDINGS_URL = `${import.meta.env.BASE_URL}data/buildings.geojson`;
