@@ -8,6 +8,7 @@ import {
   PLACE,
   PLAY_SECONDS,
   RISE_SECONDS,
+  STREET_URL,
 } from './config';
 import { loadBuildings } from './data/buildings';
 import { createArea } from './map/area';
@@ -19,6 +20,7 @@ import { loadGround } from './map/ground';
 import { addVeil } from './map/veil';
 import { writeScore } from './sound/score';
 import { Sound } from './sound/sound';
+import { connectStreet } from './street/connect';
 import { Clock } from './time/clock';
 import { createPacing } from './time/pacing';
 import { riseStart } from './time/rise';
@@ -63,9 +65,24 @@ async function start(): Promise<void> {
     endYear: CLOCK_END,
     playSeconds: PLAY_SECONDS,
   });
-  clock.subscribe(({ year }) => {
-    showBuildings(year);
-    fadeRoads(year);
+  // The street view covers the map. Until it closes, the map can rest.
+  let mapCovered = false;
+  const showMap = () => {
+    if (mapCovered) return;
+    showBuildings(clock.current.year);
+    fadeRoads(clock.current.year);
+  };
+  clock.subscribe(showMap);
+  const street = connectStreet(map, clock, {
+    dataUrl: STREET_URL,
+    timing: rising,
+    currentYear: END_YEAR,
+    reducedMotion,
+    onToggle(open) {
+      mapCovered = open;
+      map.getContainer().style.visibility = open ? 'hidden' : '';
+      showMap();
+    },
   });
   connectControls(clock, {
     startYear: PLACE.startYear,
@@ -75,8 +92,8 @@ async function start(): Promise<void> {
     starts: dated.map(({ id, year }) => riseStart(id, year)),
   });
   connectImmersion(map, clock);
-  if (!reducedMotion) connectDrift(map, clock);
-  connectCard(map, buildings, clock, rising);
+  if (!reducedMotion) connectDrift(map, clock, () => mapCovered);
+  connectCard(map, buildings, clock, rising, street.visit);
 
   const score = writeScore(buildings, {
     pacing,

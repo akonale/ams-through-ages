@@ -1,0 +1,213 @@
+import { BufferAttribute, BufferGeometry } from 'three';
+import { riseStartProgress, hash01, type RiseTiming } from '../time/rise';
+import { FACADE_SIZE, type Cell, type StreetBuilding } from './cell';
+
+/** Heights in metres. Roads lie a kerb below the pavement. */
+export const LEVEL = { road: -0.1, pavement: 0, water: -1.3, quayFoot: -2, rail: 1.05 } as const;
+const SUNK = new Set([1, 2, 4, 8]);
+const WATER = 7;
+
+/** Always standing: buildings without a known year, or older than the slider. */
+const ALWAYS = -10;
+
+export function startOf({ id, year }: StreetBuilding, timing: RiseTiming): number {
+  return year === null ? ALWAYS : Math.max(ALWAYS, riseStartProgress(id, year, timing));
+}
+
+/**
+ * Walls and roofs of one square in a single mesh. Each corner carries what the
+ * shader needs to raise its building and to draw bricks and windows on it.
+ */
+export function buildHouses(cell: Cell, timing: RiseTiming): BufferGeometry | null {
+  const count = cell.corners.length / 3;
+  if (count === 0) return null;
+  const position = new Float32Array(count * 3);
+  const normal = new Float32Array(count * 3);
+  const wall = new Float32Array(count * 4);
+  const house = new Float32Array(count * 4);
+  const look = new Float32Array(count * 4);
+  const index = new Uint32Array(cell.triangles.length);
+
+  const perBuilding = cell.buildings.map((building) => ({
+    start: startOf(building, timing),
+    top: building.top,
+    seed: hash01(`${building.id}look`),
+    year: building.year ?? 0,
+    floors: building.floors ?? 0,
+    shop: building.use.includes('winkelfunctie') || building.use.includes('bijeenkomstfunctie'),
+  }));
+
+  let corner = 0;
+  let triangle = 0;
+  for (let s = 0; s < cell.surfaces.length; s += 4) {
+    const corners = cell.surfaces[s]!;
+    const triangles = cell.surfaces[s + 1]!;
+    const facade = cell.surfaces[s + 2]! * FACADE_SIZE;
+    const building = perBuilding[cell.surfaces[s + 3]!]!;
+    const isWall = facade >= 0;
+
+    for (let i = corner; i < corner + corners; i++) {
+      position[i * 3] = cell.corners[i * 3]! / 100;
+      position[i * 3 + 1] = cell.corners[i * 3 + 2]! / 100;
+      position[i * 3 + 2] = -cell.corners[i * 3 + 1]! / 100;
+    }
+    for (let i = triangle; i < triangle + triangles * 3; i++) index[i] = cell.triangles[i]! + corner;
+
+    let [nx, ny, nz] = [0, 1, 0];
+    let [dx, dy] = [0, 0];
+    if (isWall) {
+      dx = cell.facades[facade + 4]! / 30000;
+      dy = cell.facades[facade + 5]! / 30000;
+      // "Along" runs to the right seen from outside, so outside is a quarter turn right of it.
+      [nx, ny, nz] = [dy, 0, dx];
+    } else {
+      [nx, ny, nz] = surfaceNormal(position, index, triangle, triangles);
+    }
+    for (let i = corner; i < corner + corners; i++) {
+      normal.set([nx, ny, nz], i * 3);
+      if (isWall) {
+        const east = (cell.corners[i * 3]! - cell.facades[facade + 2]!) / 100;
+        const north = (cell.corners[i * 3 + 1]! - cell.facades[facade + 3]!) / 100;
+        wall.set(
+          [
+            east * dx + north * dy,
+            cell.facades[facade + 6]! / 100,
+            cell.facades[facade + 7]! / 100,
+            cell.facades[facade + 8]! / 100,
+          ],
+          i * 4,
+        );
+      }
+      house.set([building.start, building.top, building.seed, building.year], i * 4);
+      look.set(
+        [
+          isWall ? cell.facades[facade + 1]! : -1,
+          building.floors,
+          building.shop ? 1 : 0,
+          cell.surfaces[s + 3]!,
+        ],
+        i * 4,
+      );
+    }
+    corner += corners;
+    triangle += triangles * 3;
+  }
+
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(position, 3));
+  geometry.setAttribute('normal', new BufferAttribute(normal, 3));
+  geometry.setAttribute('wall', new BufferAttribute(wall, 4));
+  geometry.setAttribute('house', new BufferAttribute(house, 4));
+  geometry.setAttribute('look', new BufferAttribute(look, 4));
+  geometry.setIndex(new BufferAttribute(index, 1));
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+/** Area-weighted normal of a flat surface. */
+function surfaceNormal(
+  position: Float32Array,
+  index: Uint32Array,
+  first: number,
+  triangles: number,
+): [number, number, number] {
+  const sum: [number, number, number] = [0, 0, 0];
+  for (let t = first; t < first + triangles * 3; t += 3) {
+    const [a, b, c] = [index[t]! * 3, index[t + 1]! * 3, index[t + 2]! * 3];
+    const ux = position[b]! - position[a]!;
+    const uy = position[b + 1]! - position[a + 1]!;
+    const uz = position[b + 2]! - position[a + 2]!;
+    const vx = position[c]! - position[a]!;
+    const vy = position[c + 1]! - position[a + 1]!;
+    const vz = position[c + 2]! - position[a + 2]!;
+    sum[0] += uy * vz - uz * vy;
+    sum[1] += uz * vx - ux * vz;
+    sum[2] += ux * vy - uy * vx;
+  }
+  const length = Math.hypot(...sum) || 1;
+  return [sum[0] / length, sum[1] / length, sum[2] / length];
+}
+
+/** Flat ground and water of one square. */
+export function buildGround(cell: Cell): { land: BufferGeometry; water: BufferGeometry | null } {
+  const land = { position: [] as number[], kind: [] as number[], index: [] as number[] };
+  const water = { position: [] as number[], kind: [] as number[], index: [] as number[] };
+  let corner = 0;
+  let triangle = 0;
+  for (const [kind, corners, triangles] of cell.ground) {
+    const target = kind === WATER ? water : land;
+    const base = target.kind.length;
+    const height = kind === WATER ? LEVEL.water : SUNK.has(kind) ? LEVEL.road : LEVEL.pavement;
+    for (let i = corner; i < corner + corners; i++) {
+      target.position.push(
+        cell.groundCorners[i * 2]! / 100,
+        height,
+        -cell.groundCorners[i * 2 + 1]! / 100,
+      );
+      target.kind.push(kind);
+    }
+    for (let i = triangle; i < triangle + triangles * 3; i++) {
+      target.index.push(cell.groundTriangles[i]! + base);
+    }
+    corner += corners;
+    triangle += triangles * 3;
+  }
+  return { land: flat(land), water: water.index.length ? flat(water) : null };
+}
+
+function flat({ position, kind, index }: Record<'position' | 'kind' | 'index', number[]>) {
+  const geometry = new BufferGeometry();
+  const normal = new Float32Array(position.length);
+  for (let i = 1; i < normal.length; i += 3) normal[i] = 1;
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(position), 3));
+  geometry.setAttribute('normal', new BufferAttribute(normal, 3));
+  geometry.setAttribute('kind', new BufferAttribute(new Float32Array(kind), 1));
+  geometry.setIndex(new BufferAttribute(new Uint32Array(index), 1));
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+const EDGE_HEIGHTS = {
+  kerb: [LEVEL.road, LEVEL.pavement],
+  quay: [LEVEL.quayFoot, LEVEL.pavement],
+  rail: [-0.55, LEVEL.rail],
+} as const;
+
+/** Upright strips: kerbs, quay walls and bridge railings. */
+export function buildEdges(cell: Cell): BufferGeometry | null {
+  const count = cell.lines.length / 4;
+  if (count === 0) return null;
+  const position = new Float32Array(count * 12);
+  const normal = new Float32Array(count * 12);
+  const kind = new Float32Array(count * 4);
+  const along = new Float32Array(count * 4);
+  const index = new Uint32Array(count * 6);
+  let line = 0;
+  (['kerb', 'quay', 'rail'] as const).forEach((sort, sortNumber) => {
+    const [low, high] = EDGE_HEIGHTS[sort];
+    for (let n = 0; n < cell.edges[sort]; n++, line++) {
+      const [x1, y1, x2, y2] = cell.lines.subarray(line * 4, line * 4 + 4);
+      const [ax, az, bx, bz] = [x1! / 100, -y1! / 100, x2! / 100, -y2! / 100];
+      const length = Math.hypot(bx - ax, bz - az) || 1;
+      position.set([ax, low, az, bx, low, bz, bx, high, bz, ax, high, az], line * 12);
+      const facing = [(bz - az) / length, 0, -(bx - ax) / length];
+      normal.set([...facing, ...facing, ...facing, ...facing], line * 12);
+      kind.fill(sortNumber, line * 4, line * 4 + 4);
+      // Measured in the world, so the pattern runs on from line to line.
+      const from = Math.abs(bx - ax) > Math.abs(bz - az) ? ax : az;
+      const to = from === ax ? bx : bz;
+      const scale = length / (Math.abs(to - from) || 1);
+      along.set([from * scale, to * scale, to * scale, from * scale], line * 4);
+      const base = line * 4;
+      index.set([base, base + 2, base + 1, base, base + 3, base + 2], line * 6);
+    }
+  });
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(position, 3));
+  geometry.setAttribute('normal', new BufferAttribute(normal, 3));
+  geometry.setAttribute('kind', new BufferAttribute(kind, 1));
+  geometry.setAttribute('along', new BufferAttribute(along, 1));
+  geometry.setIndex(new BufferAttribute(index, 1));
+  geometry.computeBoundingSphere();
+  return geometry;
+}

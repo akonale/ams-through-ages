@@ -16,6 +16,8 @@ export function connectCard(
   data: BuildingCollection,
   clock: Clock,
   timing: RiseTiming,
+  /** Goes down to the street in front of a place. */
+  visit: (lngLat: [number, number]) => void,
 ): void {
   const card = find('card');
   const replay = find('card-replay');
@@ -88,6 +90,15 @@ export function connectCard(
     if (!selected) return;
     clock.seek(startOf(selected) - LEAD_YEARS);
     clock.play();
+  });
+  find('card-street').addEventListener('click', () => {
+    if (!selected) return;
+    const { geometry } = byId.get(selected.id)!;
+    const ring = geometry.type === 'Polygon' ? geometry.coordinates[0]! : geometry.coordinates[0]![0]!;
+    const middle = (axis: 0 | 1) =>
+      ring.reduce((sum, corner) => sum + corner[axis]!, 0) / ring.length;
+    close();
+    visit([middle(0), middle(1)]);
   });
   clock.subscribe(updateRise);
 }
