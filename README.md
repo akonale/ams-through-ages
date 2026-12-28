@@ -15,6 +15,9 @@ npm run build    # type check, then a static site in dist/
 npm run sample   # rewrite the made-up sample
 ```
 
+Every push to `main` is tested, built and published to GitHub Pages
+(`.github/workflows/pages.yml`).
+
 ## Where things live
 
 | Path | What it does |
