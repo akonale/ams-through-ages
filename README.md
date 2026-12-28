@@ -68,6 +68,7 @@ python3 pipeline/build.py                  # rewrites the data file and the repo
 python3 pipeline/shapes.py                 # rewrites the shapes on the map, run after build.py
 python3 pipeline/street.py                 # rewrites the street view data
 python3 pipeline/canals.py                 # rewrites the canals and the city wall, run after build.py
+python3 pipeline/bridges.py                # rewrites the bridges, run after canals.py
 python3 -m unittest discover pipeline      # tests of the cleaning rules
 ```
 
@@ -80,7 +81,7 @@ about ten.
 | BAG, via `api.pdok.nl` | Outline, year, use, status | Public domain |
 | 3DBAG by tudelft3d and 3DGI, via `api.3dbag.nl` (redirects to `archive.3dbag.nl`) | Height, floors, roof | CC BY 4.0 |
 | CBS neighbourhoods 2025, via `api.pdok.nl` | The boundary of the Jordaan | CC BY 4.0 |
-| BGT, via `api.pdok.nl` | Canals on the map. Streets, canals, bridges and trees in the street view | CC0 |
+| BGT, via `api.pdok.nl` | Canals and bridges on the map. Streets, canals, bridges and trees in the street view | CC0 |
 | NWB, via `api.pdok.nl` | Street names in the street view | CC0 |
 
 Height is `b3_h_dak_70p - b3_h_maaiveld`. Demolished, planned and never-built
@@ -124,6 +125,16 @@ these are estimates:
 Sources disagree on the Rozengracht: 1889 or 1890. The council was told on 1 August
 1889 that filling would start, and the work was finished in 1895, so it goes slowly
 between those years.
+
+## Bridges
+
+`public/data/bridges.json` holds today's bridges in and around the Jordaan. For
+each one, the two sides and the rows of piers are measured (BGT), so a bridge has
+as many openings as in reality. The register has no heights, types or building
+years. `HEIGHTS` in `src/map/bridges.ts` sets the hump, and every opening is drawn
+as an arch, also where the real bridge is flat. A bridge appears with its canal
+(`from`), and those over the Singelgracht in 1870, when it got its present width.
+`src/map/bridges-layer.ts` draws them.
 
 ## Street view
 

@@ -10,7 +10,7 @@ import { eraColor, UNKNOWN_OPACITY } from './eras';
 import { buildMesh, STRIDE, type Shapes } from './shapes';
 
 /** The same earth as pipeline/shapes.py. */
-const EARTH_CIRCUMFERENCE = 2 * Math.PI * 6378137;
+export const EARTH_CIRCUMFERENCE = 2 * Math.PI * 6378137;
 /** Facts per building sit in a small image, this many buildings to a row. */
 const ROW = 64;
 /** What one drawing round of the buildings makes. */
@@ -279,7 +279,7 @@ export function createShapesLayer(
   };
 
   function prepare(gl: WebGL2RenderingContext): (options: CustomRenderMethodInput) => void {
-    const program = link(gl);
+    const program = link(gl, VERTEX, FRAGMENT);
     const uniform = (name: string) => gl.getUniformLocation(program, name);
     const at = {
       matrix: uniform('matrix'),
@@ -413,11 +413,12 @@ export function toScreen(main: ArrayLike<number>, origin: [number, number]): Flo
   return result;
 }
 
-function link(gl: WebGL2RenderingContext): WebGLProgram {
+/** Compiles the two halves of a drawing program. */
+export function link(gl: WebGL2RenderingContext, vertex: string, fragment: string): WebGLProgram {
   const program = gl.createProgram();
   for (const [type, source] of [
-    [gl.VERTEX_SHADER, VERTEX],
-    [gl.FRAGMENT_SHADER, FRAGMENT],
+    [gl.VERTEX_SHADER, vertex],
+    [gl.FRAGMENT_SHADER, fragment],
   ] as const) {
     const shader = gl.createShader(type)!;
     gl.shaderSource(shader, source);
@@ -426,7 +427,7 @@ function link(gl: WebGL2RenderingContext): WebGLProgram {
   }
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    throw new Error(`Building shapes: ${gl.getProgramInfoLog(program)}`);
+    throw new Error(`Map shapes: ${gl.getProgramInfoLog(program)}`);
   }
   return program;
 }
