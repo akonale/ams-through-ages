@@ -10,7 +10,7 @@ import { eraColor, UNKNOWN_OPACITY } from './eras';
 import { buildMesh, STRIDE, type Shapes } from './shapes';
 
 /** The same earth as pipeline/shapes.py. */
-const EARTH_CIRCUMFERENCE = 2 * Math.PI * 6378137;
+export const EARTH_CIRCUMFERENCE = 2 * Math.PI * 6378137;
 /** Facts per building sit in a small image, this many buildings to a row. */
 const ROW = 64;
 /** Before the start of the playback: always stands. */
@@ -22,6 +22,7 @@ const VERTEX = /* glsl */ `#version 300 es
   layout(location = 0) in vec3 corner;
   layout(location = 1) in uint building;
   layout(location = 2) in vec4 normal; // w is 1 on a roof, -1 on a crown
+  layout(location = 3) in vec4 wall; // along, width, height below the roof, rows of windows
   uniform mat4 matrix;
   uniform vec3 stepSize;
   uniform float now;
@@ -30,6 +31,8 @@ const VERTEX = /* glsl */ `#version 300 es
   uniform sampler2D facts; // start, top in metres, colour as one number, own shade
   out vec3 tint;
   out float high;
+  out vec2 spot;
+  flat out vec3 windows;
 
   // From the south-west, like the sun in the street view.
   const vec3 SUN = vec3(-0.55, -0.48, 0.68);
@@ -66,19 +69,50 @@ const VERTEX = /* glsl */ `#version 300 es
     float light = 0.66 + 0.44 * max(0.0, dot(normalize(normal.xyz), SUN));
     tint = color * light * (index == selected ? 1.0 : fact.w);
     high = place.z;
+    // Measured on the building itself, so windows rise along with it.
+    spot = vec2(wall.x * stepSize.x, corner.z * stepSize.z);
+    windows = vec3(wall.y * stepSize.x, wall.z * stepSize.z, wall.w);
   }
 `;
 
 const FRAGMENT = /* glsl */ `#version 300 es
-  precision mediump float;
+  precision highp float;
   in vec3 tint;
   in float high;
+  in vec2 spot;
+  flat in vec3 windows; // wall width, height below the roof, rows
   uniform float opacity;
   out vec4 color;
+
+  const vec3 GLASS = vec3(0.16, 0.24, 0.29);
+  const vec3 FRAME = vec3(0.95, 0.92, 0.85);
+
+  // 1 inside a centred box, with an edge one pixel soft.
+  float box(vec2 p, vec2 half_, vec2 pixel) {
+    vec2 a = clamp((half_ - abs(p)) / pixel + 0.5, 0.0, 1.0);
+    return a.x * a.y;
+  }
+
+  vec3 withWindows(vec3 color) {
+    vec2 pixel = max(fwidth(spot), 1e-4);
+    if (windows.z < 0.5 || spot.y > windows.y) return color;
+    float columns = max(1.0, floor(windows.x / 1.9));
+    vec2 size = vec2(windows.x / columns, windows.y / windows.z);
+    vec2 p = (fract(spot / size) - vec2(0.5, 0.54)) * size;
+    vec2 opening = vec2(min(0.5, size.x * 0.32), size.y * 0.3);
+    // Too small to see: leave them out, so distant walls stay calm.
+    float near = 1.0 - smoothstep(0.35, 0.8, max(pixel.x, pixel.y));
+    color = mix(color, FRAME * 0.92, box(p, opening + 0.09, pixel) * near * 0.8);
+    float glass = box(p, opening, pixel);
+    // The bar in the middle shows only from close by.
+    glass *= 1.0 - 0.8 * box(p, vec2(0.03, opening.y), pixel) * (1.0 - smoothstep(0.03, 0.08, pixel.x));
+    return mix(color, GLASS, glass * near * 0.85);
+  }
+
   void main() {
     // A little darker near the street, where less sky is seen.
     float open = mix(0.8, 1.0, smoothstep(0.0, 7.0, high));
-    color = vec4(min(tint * open, 1.0) * opacity, opacity);
+    color = vec4(min(withWindows(tint) * open, 1.0) * opacity, opacity);
   }
 `;
 
@@ -153,7 +187,7 @@ export function createShapesLayer(
   };
 
   function prepare(gl: WebGL2RenderingContext): (options: CustomRenderMethodInput) => void {
-    const program = link(gl);
+    const program = link(gl, VERTEX, FRAGMENT);
     const uniform = (name: string) => gl.getUniformLocation(program, name);
     const at = {
       matrix: uniform('matrix'),
@@ -175,6 +209,8 @@ export function createShapesLayer(
     gl.vertexAttribIPointer(1, 1, gl.UNSIGNED_SHORT, STRIDE, 6);
     gl.enableVertexAttribArray(2);
     gl.vertexAttribPointer(2, 4, gl.BYTE, true, STRIDE, 8);
+    gl.enableVertexAttribArray(3);
+    gl.vertexAttribPointer(3, 4, gl.SHORT, false, STRIDE, 12);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.indices, gl.STATIC_DRAW);
     gl.bindVertexArray(null);
@@ -240,11 +276,12 @@ export function toScreen(main: ArrayLike<number>, origin: [number, number]): Flo
   return result;
 }
 
-function link(gl: WebGL2RenderingContext): WebGLProgram {
+/** Compiles the two halves of a drawing program. */
+export function link(gl: WebGL2RenderingContext, vertex: string, fragment: string): WebGLProgram {
   const program = gl.createProgram();
   for (const [type, source] of [
-    [gl.VERTEX_SHADER, VERTEX],
-    [gl.FRAGMENT_SHADER, FRAGMENT],
+    [gl.VERTEX_SHADER, vertex],
+    [gl.FRAGMENT_SHADER, fragment],
   ] as const) {
     const shader = gl.createShader(type)!;
     gl.shaderSource(shader, source);
@@ -253,7 +290,7 @@ function link(gl: WebGL2RenderingContext): WebGLProgram {
   }
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    throw new Error(`Building shapes: ${gl.getProgramInfoLog(program)}`);
+    throw new Error(`Map shapes: ${gl.getProgramInfoLog(program)}`);
   }
   return program;
 }

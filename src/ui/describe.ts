@@ -6,7 +6,7 @@ const USES: Record<string, string> = {
   woonfunctie: 'homes',
   winkelfunctie: 'shop',
   kantoorfunctie: 'office',
-  bijeenkomstfunctie: 'meeting place, such as a café or church',
+  bijeenkomstfunctie: 'public venue',
   industriefunctie: 'workshop or storage',
   logiesfunctie: 'hotel or other lodging',
   onderwijsfunctie: 'school',

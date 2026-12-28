@@ -1,6 +1,7 @@
 import '@fontsource-variable/gabarito';
 import './style.css';
 import {
+  BRIDGES_URL,
   BUILDINGS_URL,
   CANALS_URL,
   CLOCK_END,
@@ -48,7 +49,7 @@ async function start(): Promise<void> {
   const [buildings, ground, oldCity, shapes] = await Promise.all([
     loadBuildings(BUILDINGS_URL, END_YEAR),
     loadGround(GROUND_STYLE_URL),
-    loadOldCity(CANALS_URL, WALL_URL),
+    loadOldCity(CANALS_URL, WALL_URL, BRIDGES_URL),
     fetchUnzipped(SHAPES_URL)
       .then(readShapes)
       .catch((error: unknown) => {
