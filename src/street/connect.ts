@@ -6,6 +6,7 @@ import { find } from '../ui/dom';
 import { connectWalking } from './walking';
 import { fetchUnzipped } from '../data/unzip';
 import type { CanalCollection } from '../data/canals';
+import type { Places } from '../data/places';
 import { OldCanals } from './old-canals';
 import type { StreetBuilding } from './cell';
 import type { StreetScene, View } from './scene';
@@ -17,6 +18,8 @@ export interface StreetOptions {
   dataUrl: string;
   /** Canals with their years, or null to show today's in every year. */
   canals: CanalCollection | null;
+  /** What is in the buildings today. */
+  places: Places;
   timing: RiseTiming;
   currentYear: number;
   reducedMotion: boolean;
@@ -46,7 +49,7 @@ interface Loaded {
 
 /** The view from the street: opens over the map and follows the same clock. */
 export function connectStreet(map: MapLibreMap, clock: Clock, options: StreetOptions): Street {
-  const { dataUrl, canals, timing, currentYear, reducedMotion } = options;
+  const { dataUrl, canals, places, timing, currentYear, reducedMotion } = options;
   const section = find('street');
   const opener = find<HTMLButtonElement>('street-open');
   const name = find('street-name');
@@ -145,7 +148,7 @@ export function connectStreet(map: MapLibreMap, clock: Clock, options: StreetOpt
   function showTag(building: StreetBuilding | null): void {
     tag.hidden = !building;
     if (!building) return;
-    const text = describeBuilding(building);
+    const text = describeBuilding(building, places[building.id]);
     find('street-tag-title').textContent = text.title;
     find('street-tag-text').textContent = [text.size, text.use, text.note]
       .filter(Boolean)
