@@ -1,0 +1,72 @@
+[
+  {
+    "name": "National Monument",
+    "at": [4.893689, 52.372819],
+    "from": 1956,
+    "height": 22,
+    "rank": 2,
+    "about": "Unveiled in 1956, 22 m tall",
+    "fact": "Remembers the victims of the Second World War, and of wars since. Queen Juliana unveiled it on 4 May 1956. Two lions stand in front, and the wall behind holds urns with soil from places where people were executed.",
+    "source": "https://en.wikipedia.org/wiki/National_Monument_(Amsterdam)",
+    "parts": [
+      {
+        "what": "Six round steps",
+        "profile": [
+          [18.5, 0],
+          [18.5, 0.25],
+          [16.7, 0.25],
+          [16.7, 0.5],
+          [14.9, 0.5],
+          [14.9, 0.75],
+          [13.1, 0.75],
+          [13.1, 1],
+          [11.3, 1],
+          [11.3, 1.25],
+          [9.5, 1.25],
+          [9.5, 1.5],
+          [0, 1.5]
+        ]
+      },
+      {
+        "what": "Pillar",
+        "profile": [
+          [2.1, 1.5],
+          [1.9, 9],
+          [1.2, 21.4],
+          [0.7, 22],
+          [0, 22]
+        ]
+      },
+      {
+        "what": "Wall with urns",
+        "arc": { "radius": 7, "thick": 0.8, "from": -112, "to": 68 },
+        "bottom": 1.5,
+        "top": 4.5
+      },
+      {
+        "what": "Lion on its pedestal",
+        "at": [-12.5, 24],
+        "profile": [
+          [1.4, 0],
+          [1.4, 2],
+          [1.0, 2],
+          [1.0, 3],
+          [0.6, 3.9],
+          [0, 4]
+        ]
+      },
+      {
+        "what": "Lion on its pedestal",
+        "at": [-25.4, -7.1],
+        "profile": [
+          [1.4, 0],
+          [1.4, 2],
+          [1.0, 2],
+          [1.0, 3],
+          [0.6, 3.9],
+          [0, 4]
+        ]
+      }
+    ]
+  }
+]

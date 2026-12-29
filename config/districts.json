@@ -16,5 +16,23 @@
     "about": "Laid out from 1612",
     "fact": "Once a neighbourhood of workers, now one of the most expensive places in the country. Its streets follow the ditches of the farmland that was here before.",
     "source": "https://en.wikipedia.org/wiki/Jordaan"
+  },
+  {
+    "name": "Dam Square",
+    "at": [4.89305, 52.37298],
+    "from": 1270,
+    "rank": 2,
+    "about": "Around 1270 a dam in the Amstel",
+    "fact": "The dam was the first link between the two banks of the river. It gave the square and the whole city their names.",
+    "source": "https://en.wikipedia.org/wiki/Dam_Square"
+  },
+  {
+    "name": "Leidseplein",
+    "at": [4.88265, 52.36412],
+    "from": 1660,
+    "rank": 2,
+    "about": "Laid out in 1660",
+    "fact": "Visitors left their carts here before they went into the city. The square has the name of the city gate towards Leiden, which stood here until 1862.",
+    "source": "https://nl.wikipedia.org/wiki/Leidseplein_(Amsterdam)"
   }
 ]
