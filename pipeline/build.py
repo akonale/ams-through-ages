@@ -14,7 +14,7 @@ from pathlib import Path
 from shapely.geometry import shape as to_geometry
 
 import landmarks
-from sources import fetch_buildings, fetch_neighbourhood, fetch_shapes
+from sources import fetch_buildings, fetch_boundary, fetch_shapes
 from transform import is_standing, round_coordinates, to_properties
 
 ROOT = Path(__file__).parent.parent
@@ -24,7 +24,7 @@ REPORT = Path(__file__).parent / "report.md"
 
 
 def build(place: dict, current_year: int) -> tuple[list[dict], Counter]:
-    boundary = to_geometry(fetch_neighbourhood(place["neighbourhoodCode"], place["bbox"]))
+    boundary = fetch_boundary(place)
     records = fetch_buildings(boundary.bounds)
     shapes = fetch_shapes(boundary.bounds)
 
@@ -71,7 +71,7 @@ def report(place: dict, features: list[dict], left_out: Counter, today: date) ->
     before_start = sum(year < place["startYear"] for year in years)
 
     lines = [
-        f"# Building data report: {place['name']}, {place['city']}",
+        f"# Building data report: {place['name']}",
         "",
         f"Written by `pipeline/build.py` on {today.isoformat()}. Do not edit by hand.",
         "",

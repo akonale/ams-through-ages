@@ -12,7 +12,7 @@ from shapely.geometry import shape as to_geometry
 
 from build import OUTPUT as BUILDINGS
 from build import PLACE, ROOT
-from sources import fetch_buildings, fetch_neighbourhood, fetch_units
+from sources import fetch_buildings, fetch_boundary, fetch_units
 
 OUTPUT = ROOT / "public" / "data" / "addresses.json"
 
@@ -64,7 +64,7 @@ def write_address(units: list[dict]) -> str:
 
 def main() -> None:
     place = json.loads(PLACE.read_text("utf-8"))
-    boundary = to_geometry(fetch_neighbourhood(place["neighbourhoodCode"], place["bbox"]))
+    boundary = fetch_boundary(place)
     shown = {
         feature["properties"]["id"]
         for feature in json.loads(BUILDINGS.read_text("utf-8"))["features"]

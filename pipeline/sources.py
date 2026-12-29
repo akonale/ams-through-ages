@@ -17,6 +17,9 @@ from urllib.parse import urlencode
 
 import numpy as np
 from pyproj import Transformer
+from shapely.geometry import shape
+from shapely.geometry.base import BaseGeometry
+from shapely.ops import unary_union
 
 CACHE = Path(__file__).parent / "cache"
 
@@ -89,12 +92,21 @@ def _query(base: str, bbox, **extra) -> str:
     return f"{base}?{urlencode({**extra, 'bbox': ','.join(str(v) for v in bbox)}, safe=',')}"
 
 
-def fetch_neighbourhood(code: str, bbox) -> dict:
-    """Boundary of one CBS "wijk", as GeoJSON geometry."""
-    for feature in get_all_pages(_query(NEIGHBOURHOODS, bbox, f="json", limit=100)):
-        if feature["properties"]["wijkcode"] == code:
-            return feature["geometry"]
-    raise RuntimeError(f"Neighbourhood {code} was not found inside {bbox}")
+def fetch_neighbourhoods(codes: list[str], bbox) -> dict[str, BaseGeometry]:
+    """Boundaries of CBS neighbourhoods ("wijken") by code, in longitude/latitude."""
+    found = {
+        feature["properties"]["wijkcode"]: shape(feature["geometry"])
+        for feature in get_all_pages(_query(NEIGHBOURHOODS, bbox, f="json", limit=100))
+    }
+    missing = set(codes) - set(found)
+    if missing:
+        raise RuntimeError(f"Not found inside {bbox}: {', '.join(sorted(missing))}")
+    return {code: found[code] for code in codes}
+
+
+def fetch_boundary(place: dict) -> BaseGeometry:
+    """The outside of all neighbourhoods in config/place.json together."""
+    return unary_union(list(fetch_neighbourhoods(place["neighbourhoods"], place["bbox"]).values()))
 
 
 def fetch_buildings(bbox) -> list[dict]:

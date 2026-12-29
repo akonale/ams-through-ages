@@ -1,8 +1,10 @@
 {
-  "name": "Jordaan",
-  "city": "Amsterdam",
-  "neighbourhoodCode": "WK0363AB",
-  "bbox": [4.8744, 52.3649, 4.8885, 52.3842],
+  "name": "Amsterdam",
+  "neighbourhoods": [
+    "WK0363AA", "WK0363AB", "WK0363AC", "WK0363AD", "WK0363AE",
+    "WK0363AF", "WK0363AG", "WK0363AH", "WK0363AJ"
+  ],
+  "bbox": [4.8744, 52.3579, 4.9223, 52.3887],
   "camera": {
     "center": [4.882, 52.3745],
     "zoom": 16.9,
