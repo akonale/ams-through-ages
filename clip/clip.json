@@ -1,6 +1,6 @@
 {
   "fps": 30,
-  "quality": 23,
+  "quality": 28,
   "seconds": { "before": 0.6, "playing": 8.6, "settle": 0.6, "dive": 1.6, "street": 5, "rise": 1.8, "after": 1.8 },
   "camera": {
     "start": [4.8862, 52.3744],

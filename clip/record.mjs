@@ -126,7 +126,7 @@ async function film(name) {
     // Browsers save JPEG in the colours of BT.601, and players expect BT.709.
     ...['-vf', 'scale=in_color_matrix=bt601:in_range=pc:out_color_matrix=bt709:out_range=tv,format=yuv420p'],
     ...['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709'],
-    ...['-c:v', 'libx264', '-preset', 'slow', '-crf', SETTINGS.quality, '-c:a', 'aac', '-b:a', '192k'],
+    ...['-c:v', 'libx264', '-preset', 'veryslow', '-crf', SETTINGS.quality, '-c:a', 'aac', '-b:a', '192k'],
     // As loud as most clips, without crackling.
     ...['-af', 'loudnorm=I=-16:TP=-1.5:LRA=11', '-ar', '48000', '-movflags', '+faststart', target],
   ].map(String), { stdio: 'inherit' });
