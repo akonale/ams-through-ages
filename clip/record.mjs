@@ -24,7 +24,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(HERE, 'out');
 const SETTINGS = JSON.parse(await readFile(path.join(HERE, 'clip.json'), 'utf8'));
 const { shapes, seconds, fps } = SETTINGS;
-const TOTAL = seconds.before + seconds.playing + seconds.after;
+const TOTAL = Object.values(seconds).reduce((sum, value) => sum + value, 0);
 
 const args = process.argv.slice(2);
 const stillsAt = args.indexOf('--stills');
@@ -168,7 +168,7 @@ function controlTime() {
 }
 
 /** Runs in the page: sets the scene, and makes window.showMoment(seconds). */
-async function direct({ seconds, camera, words, names, shape }) {
+async function direct({ seconds, camera, walk, words, names, shape }) {
   const { map, clock, pacing, area } = window.clip;
   const { fit } = await import('/src/map/opening-view.ts');
   const { countUpTo } = await import('/src/ui/controls.ts');
@@ -221,28 +221,152 @@ async function direct({ seconds, camera, words, names, shape }) {
   // The same stretch of street on every shape of picture.
   const startZoom = camera.startZoom + Math.log2(Math.min(width, height) / 1080);
 
-  const total = seconds.before + seconds.playing + seconds.after;
   const smooth = (t) => t * t * t * (t * (t * 6 - 15) + 10);
   const share = (time, from, length) => Math.min(1, Math.max(0, (time - from) / length));
-  const lookAt = (time) => {
+  const mix = (a, b, t) => a + (b - a) * t;
+
+  // When each part begins, in seconds.
+  const diveAt = seconds.before + seconds.playing + seconds.settle;
+  const streetAt = diveAt + seconds.dive;
+  const riseAt = streetAt + seconds.street;
+  const restAt = riseAt + seconds.rise;
+
+  /** The long way back from the first street to the whole city. */
+  const pullBack = (time) => {
     // Always a little on the move, and settled just before the end.
-    const t = share(time, 0, total);
-    const out = 0.12 * t + 0.88 * smooth(share(time, 0, seconds.before + seconds.playing + 1));
+    const t = share(time, 0, diveAt);
+    const out = 0.12 * t + 0.88 * smooth(t);
     const zoom = startZoom + (end.zoom - startZoom) * out;
     // Moving in step with the scale draws the camera back in one straight line.
     const left = (2 ** -zoom - 2 ** -end.zoom) / (2 ** -startZoom - 2 ** -end.zoom);
     const between = (axis) => end.center[axis] + (camera.start[axis] - end.center[axis]) * left;
     const bearing = camera.startBearing + (end.bearing - camera.startBearing) * (0.5 * t + 0.5 * out);
-    map.jumpTo({ center: [between(0), between(1)], zoom, bearing, pitch: camera.pitch });
+    return { center: [between(0), between(1)], zoom, bearing: bearing + Math.max(0, time - diveAt), pitch: camera.pitch };
   };
+
+  // Map and street are two drawings of one place. The camera is a point in metres, and
+  // both follow it, so one can fade into the other in the middle of a move.
+  const { scene, projection, oldCanals, index } = await window.clip.street();
+  const { pixelsPerMetre } = await import('/src/map/projection.ts');
+  const lens = map.getVerticalFieldOfView();
+  const distance = height / 2 / Math.tan((lens * Math.PI) / 360);
+  const fromMap = ({ center, zoom, bearing, pitch }) => {
+    const [east, north] = projection.toLocal(center);
+    const away = distance / pixelsPerMetre(zoom, center[1]);
+    const [heading, down] = [(bearing * Math.PI) / 180, (pitch * Math.PI) / 180];
+    const back = away * Math.sin(down);
+    return {
+      east: east - back * Math.sin(heading),
+      north: north - back * Math.cos(heading),
+      up: away * Math.cos(down),
+      heading,
+      pitch: down - Math.PI / 2,
+      lens,
+    };
+  };
+  const toMap = ({ east, north, up, heading, pitch }) => {
+    const down = Math.min(80 * (Math.PI / 180), pitch + Math.PI / 2);
+    const away = up / Math.cos(down);
+    const ahead = away * Math.sin(down);
+    const center = projection.toLngLat([east + ahead * Math.sin(heading), north + ahead * Math.cos(heading)]);
+    const zoom = Math.log2(distance / away / pixelsPerMetre(0, center[1]));
+    return { center, zoom, bearing: (heading * 180) / Math.PI, pitch: (down * 180) / Math.PI };
+  };
+
+  // The route through the streets, as one smooth curve at an even speed.
+  const corners = walk.route.map(([lng, lat, up]) => [...projection.toLocal([lng, lat]), up]);
+  const curve = [];
+  for (let i = 0; i < corners.length - 1; i++) {
+    const [a, b, c, d] = [corners[i - 1] ?? corners[i], corners[i], corners[i + 1], corners[i + 2] ?? corners[i + 1]];
+    for (let k = 0; k < 60; k++) {
+      const t = k / 60;
+      curve.push([0, 1, 2].map((n) =>
+        0.5 * (2 * b[n] + (c[n] - a[n]) * t + (2 * a[n] - 5 * b[n] + 4 * c[n] - d[n]) * t * t + (3 * b[n] - a[n] - 3 * c[n] + d[n]) * t ** 3)));
+    }
+  }
+  curve.push(corners.at(-1));
+  const along = [0];
+  for (let i = 1; i < curve.length; i++) {
+    along.push(along[i - 1] + Math.hypot(curve[i][0] - curve[i - 1][0], curve[i][1] - curve[i - 1][1]));
+  }
+  const pointAt = (metres) => {
+    const last = curve.length - 1;
+    if (metres >= along[last]) {
+      // Past the end it goes straight on, so there is always something to look at.
+      const over = metres - along[last];
+      const step = along[last] - along[last - 1];
+      return curve[last].map((value, n) => (n === 2 ? value : value + ((value - curve[last - 1][n]) / step) * over));
+    }
+    const i = Math.max(1, along.findIndex((at) => at > metres));
+    return curve[i].map((value, n) => mix(curve[i - 1][n], value, (metres - along[i - 1]) / (along[i] - along[i - 1])));
+  };
+  // It already moves on while the camera comes down, and still does when it leaves.
+  const walkFrom = diveAt + seconds.dive * 0.5;
+  const walkTo = riseAt + seconds.rise * 0.4;
+  const walkLens = Math.min(84, Math.max(58, (2 * Math.atan(Math.tan((62 * Math.PI) / 360) / (width / height)) * 180) / Math.PI));
+  const strollPose = (time) => {
+    const metres = share(time, walkFrom, walkTo - walkFrom) * along.at(-1);
+    const [east, north, up] = pointAt(metres);
+    const ahead = pointAt(metres + walk.lookAhead);
+    const heading = Math.atan2(ahead[0] - east, ahead[1] - north);
+    return { east, north, up, heading, pitch: (walk.tilt * Math.PI) / 180 - up * 0.012, lens: walkLens };
+  };
+  /** Between high above and down in the street: 0 is high, 1 is low. */
+  const descend = (high, low, t) => {
+    const up = high.up * (low.up / high.up) ** t;
+    const left = (up - low.up) / (high.up - low.up);
+    const turn = Math.atan2(Math.sin(low.heading - high.heading), Math.cos(low.heading - high.heading));
+    // Eyes on the place below, and only up to the horizon at the very end.
+    const level = smooth(share(t, 0.55, 0.45));
+    return {
+      east: mix(low.east, high.east, left),
+      north: mix(low.north, high.north, left),
+      up,
+      heading: high.heading + turn * smooth(t),
+      pitch: mix(high.pitch, low.pitch, level),
+      lens: mix(high.lens, low.lens, level),
+    };
+  };
+  const poseAt = (time) => {
+    if (time <= diveAt || time >= restAt) return fromMap(pullBack(time));
+    const down = time < riseAt ? smooth(share(time, diveAt, seconds.dive)) : 1 - smooth(share(time, riseAt, seconds.rise));
+    return descend(fromMap(pullBack(time)), strollPose(time), down);
+  };
+  window.walkingSpot = (time) => (time > walkFrom && time < walkTo ? strollPose(time) : null);
+
+  // The street takes over between these heights, in metres.
+  const [FAR, NEAR] = [260, 110];
+  const { nearestRoad } = await import('/src/street/walk-map.ts');
+    let pose = fromMap(pullBack(0));
+  scene.watchSpeed = () => {}; // Slow frames are fine here, so the drawing stays sharp.
+  scene.placeCamera = () => {
+    const eye = scene.camera;
+    eye.clearViewOffset();
+    eye.fov = pose.lens;
+    eye.far = 2500;
+    eye.updateProjectionMatrix();
+    eye.position.set(pose.east, pose.up, -pose.north);
+    eye.rotation.set(pose.pitch, -pose.heading, 0, 'YXZ');
+    eye.updateMatrixWorld();
+  };
+  document.getElementById('stage').append(scene.canvas);
+  scene.canvas.id = 'clip-street';
+  scene.resize(width, height, 0);
+  oldCanals.show(1);
+  scene.showTime(1, 1);
+  map.setMaxPitch(80);
 
   const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const began = window.time.hold();
   const show = async (time) => {
-    window.time.set(began + 60_000 + time * 1000);
+    const now = began + 60_000 + time * 1000;
+    window.time.set(now);
     const progress = share(time, seconds.before, seconds.playing);
     clock.seek(pacing.yearAt(progress));
-    lookAt(time);
+    pose = poseAt(time);
+    const street = time > diveAt && time < restAt ? 1 - smooth(share(pose.up, NEAR, FAR - NEAR)) : 0;
+    if (street < 1) map.jumpTo(toMap(pose));
+    if (street > 0 || time > diveAt) scene.look({ spot: [pose.east, pose.north], heading: pose.heading, pitch: pose.pitch });
     // Draw until everything this view needs has arrived.
     for (let tries = 0; ; tries++) {
       window.time.draw();
@@ -250,12 +374,24 @@ async function direct({ seconds, camera, words, names, shape }) {
       if (tries > 1500) throw new Error('The map did not finish loading');
       await pause(20);
     }
+    scene.canvas.style.opacity = street;
+    scene.canvas.hidden = street === 0;
+    if (street > 0) {
+      // High up the mist would hide the ground.
+      Object.assign(scene.scene.fog, { near: 45 + pose.up, far: 250 + pose.up * 2.5 });
+      await pause(0);
+      scene.needsFrame = true;
+      scene.render(now, true);
+    }
+    document.getElementById('clip').style.setProperty('--street', street);
 
     const { year } = clock.current;
     part('.year').textContent = String(Math.min(endYear, Math.floor(year)));
-    part('.count').textContent = `${countUpTo(starts, year).toLocaleString('en')} buildings`;
-    const ending = smooth(share(time, seconds.before + seconds.playing + 0.2, 0.7));
-    part('.end').style.opacity = ending;
+    part('.count').textContent =
+      street > 0.5
+        ? nearestRoad(index.roads, [pose.east, pose.north])?.name ?? ''
+        : `${countUpTo(starts, year).toLocaleString('en')} buildings`;
+    part('.end').style.opacity = smooth(share(time, restAt - 0.5, 0.7));
   };
   let shown = false;
   window.showMoment = async (time) => {
@@ -270,19 +406,73 @@ async function direct({ seconds, camera, words, names, shape }) {
 }
 
 /** Runs in the page: plays the whole song into memory. Returns 16-bit stereo as base64. */
-async function renderSong({ before, playing, after }) {
+async function renderSong({ before, playing, settle, dive, street, rise, after }) {
   const { InstrumentRack } = await import('/src/sound/instrument-rack.ts');
+  const { noteFor, loudnessFor, ringArea, STEP_SECONDS } = await import('/src/sound/score.ts');
+  const { score, buildings, starts } = window.clip;
+  const { projection } = await window.clip.street();
   const rate = 48_000;
-  const context = new OfflineAudioContext(2, (before + playing + after) * rate, rate);
+  const length = before + playing + settle + dive + street + rise + after;
+  const context = new OfflineAudioContext(2, length * rate, rate);
   const rack = new InstrumentRack(context);
+  const notes = score.map((note) => ({ ...note, time: before + note.time }));
+
+  const diveAt = before + playing + settle;
+  const riseAt = diveAt + dive + street;
+  const restAt = riseAt + rise;
+  const [first, last] = [Math.floor(starts.reduce((a, b) => Math.min(a, b))), new Date().getFullYear()];
+  const startYear = Math.max(1600, first);
+  // A run down as the camera falls, and up again as it leaves.
+  const run = [78, 74, 71, 69, 66, 64, 62, 59, 57, 54, 52, 50];
+  run.forEach((midi, i) => {
+    const year = midi > 70 ? 2000 : midi > 58 ? 1950 : 1850;
+    notes.push({ time: diveAt + 0.1 + (i / run.length) * dive, midi, year, loudness: 0.45, pan: 0 });
+    notes.push({ time: restAt - 0.1 - (i / run.length) * rise, midi, year, loudness: 0.45, pan: 0 });
+  });
+  // In the street every building plays its own note as the camera passes it.
+  const passed = new Map();
+  for (const { geometry, properties } of buildings.features) {
+    if (properties.year === null) continue;
+    const ring = geometry.type === 'Polygon' ? geometry.coordinates[0] : geometry.coordinates[0][0];
+    const [east, north] = projection.toLocal(ring[0]);
+    let best = { away: 45, time: 0, pan: 0 };
+    for (let time = diveAt; time < restAt; time += 0.05) {
+      const spot = window.walkingSpot(time);
+      if (!spot) continue;
+      const [dx, dy] = [east - spot.east, north - spot.north];
+      const away = Math.hypot(dx, dy);
+      if (away < best.away) {
+        const side = (dx * Math.cos(spot.heading) - dy * Math.sin(spot.heading)) / away;
+        best = { away, time, pan: 0.6 * side };
+      }
+    }
+    if (best.time === 0) continue;
+    const step = Math.round((best.time - diveAt) / STEP_SECONDS);
+    const note = {
+      time: diveAt + step * STEP_SECONDS,
+      year: properties.year,
+      midi: noteFor(properties.id, properties.year, startYear, last) + 12,
+      loudness: loudnessFor(ringArea(ring) * properties.height),
+      pan: best.pan,
+    };
+    const chord = passed.get(step) ?? [];
+    if (!chord.some(({ midi }) => midi === note.midi)) passed.set(step, [...chord, note]);
+  }
+  for (const [step, chord] of passed) {
+    notes.push(...chord.sort((a, b) => b.loudness - a.loudness).slice(0, step % 2 ? 1 : 2));
+  }
+  // All ages together, to end on.
+  for (const [midi, year] of [[38, 1650], [50, 1700], [57, 1750], [62, 1850], [69, 1950], [78, 2000]]) {
+    notes.push({ time: restAt, midi, year, loudness: 0.8, pan: 0 });
+  }
+
   // Hands over the notes a little early, as on the live page.
-  const moments = Map.groupBy(window.clip.score, ({ time }) => time);
-  for (const [time, notes] of moments) {
-    const when = before + time;
-    context.suspend(Math.max(0.01, when - 0.1)).then(async () => {
+  const moments = Map.groupBy(notes, ({ time }) => Math.floor(time * 20) / 20);
+  for (const [from, group] of moments) {
+    context.suspend(Math.max(0.01, from - 0.1)).then(async () => {
       // Lets the notes that have ended make room for new ones.
       await new Promise((resolve) => setTimeout(resolve));
-      for (const note of notes) rack.play(note, when);
+      for (const note of group) rack.play(note, note.time);
       context.resume();
     });
   }

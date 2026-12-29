@@ -214,7 +214,10 @@ async function start(): Promise<void> {
 
   // Lets clip/record.mjs film the page frame by frame. Left out of the published page.
   if (import.meta.env.MODE === 'clip') {
-    Object.assign(window, { clip: { map, area, clock, pacing, score, starts: dated.map(({ id, year }) => riseStart(id, year)) } });
+    const { loadStreet } = await import('./street/connect');
+    const starts = dated.map(({ id, year }) => riseStart(id, year));
+    const streets = loadStreet(STREET_URL, oldCity?.canals ?? null, rising, END_YEAR);
+    Object.assign(window, { clip: { map, area, clock, pacing, score, starts, buildings, street: () => streets } });
   }
 }
 
