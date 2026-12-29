@@ -44,7 +44,7 @@ export function createSkyline(
   );
   const past = svg('rect', { x: 0, y: 0, width: 0, height: HEIGHT });
   let width = 0;
-  let current = endYear;
+  let current = startYear;
 
   const x = (year: number) =>
     PAD + ((year - startYear) / (endYear - startYear)) * (width - 2 * PAD);

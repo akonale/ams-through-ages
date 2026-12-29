@@ -28,8 +28,9 @@ export class Clock {
   private lastFrame: number | null = null;
   private frameRequest = 0;
 
+  /** Opens in the first year, waiting for play. */
   constructor(private readonly options: ClockOptions) {
-    this.state = { year: options.endYear, playing: false };
+    this.state = { year: options.startYear, playing: false };
   }
 
   get current(): ClockState {
