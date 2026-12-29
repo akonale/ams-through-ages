@@ -51,8 +51,9 @@ export function findViewpoint(sight: Sight, walk: WalkMap, around: Surroundings)
       const toPeak = distance(peak, spot);
       const short = Math.max(0, 1 - away / fromWalls, 1 - toPeak / fromPeak);
       const far = Math.max(0, Math.min(away - fromWalls, toPeak - fromPeak)) / wanted;
-      const off = short + far;
-      if (off < 0.9) places.push({ spot, off });
+      // Too close cuts the building off, too far only makes it small.
+      const off = short * 1.6 + far;
+      if (off < 1.4) places.push({ spot, off });
     }
   }
   // The best few, but not all in one corner of the square.
