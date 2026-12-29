@@ -49,6 +49,8 @@ Every push to `main` is tested, built and published to GitHub Pages
 | `src/map/water-lines.ts` | Lines along the banks, as on engraved maps |
 | `config/trams.json` | Tram lines: colours, routes and dates, with sources |
 | `src/map/trams.ts`, `tram-signs.ts` | Draws the tram lines and their stop signs by year |
+| `config/ships.json` | Ships: kinds, routes and years, with sources |
+| `src/map/ships-layer.ts`, `sailing.ts`, `ship-models.ts` | Draws the ships, where they are at each moment, and their shapes |
 | `src/map/opening-view.ts` | The opening view: zooms out until every building is on the screen |
 | `src/map/drift.ts` | Turns the camera slowly while time plays |
 | `src/map/shapes.ts` | Reads a square of real walls and roofs and turns it into a mesh |
@@ -89,6 +91,7 @@ python3 pipeline/street.py                 # rewrites the street view data
 python3 pipeline/canals.py                 # rewrites the canals and the city wall, run after outline.py
 python3 pipeline/trams.py                  # rewrites the tram lines
 python3 pipeline/bridges.py                # rewrites the bridges, run after canals.py
+python3 pipeline/ships.py                  # rewrites the routes of the ships, run after canals.py
 python3 -m unittest discover pipeline      # tests of the cleaning rules
 ```
 
@@ -212,6 +215,20 @@ line next to the others of those years. `src/map/trams.ts` draws them.
 - `closed` marks tracks without trams because of works, drawn as a broken line.
 - The works on the Rozengracht should end on 28 February 2027. Lines 5, 12, 13, 17
   and 19 then change again, so the file needs an update.
+
+## Ships
+
+A few ships sail on the IJ, the Amstel and some canals, and change with the years.
+They set the mood and are not a record of real voyages: routes, numbers and speed are
+made up, and the shapes are drawn by eye. The kinds of ship come from the sources in
+`config/ships.json`. A year marked `estimated` is a rough choice, not a date from the source.
+
+- `pipeline/ships.py` puts each route in the middle of its canal, and fails when a route
+  comes too close to a bank in any year that ships sail there.
+- A ship's place follows from the moment in the playback, so ships stand still when time does
+  and never make the page draw an extra frame.
+- From afar they are drawn larger than real, as far as their water has room. Boats in the
+  canals stay low, to fit under the bridges.
 
 ## Street view
 

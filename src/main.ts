@@ -17,6 +17,7 @@ import {
   PLAY_SECONDS,
   RISE_SECONDS,
   SHAPES_URL,
+  SHIPS_URL,
   STREET_URL,
   TRAMS_URL,
   WALL_URL,
@@ -28,6 +29,7 @@ import { DISTRICTS } from './data/districts';
 import { LANDMARKS } from './data/landmarks';
 import { loadOverview } from './data/overview';
 import { loadPlaces } from './data/places';
+import { loadShips } from './data/ships';
 import { loadTrams } from './data/trams';
 import { fetchUnzipped } from './data/unzip';
 import AREA from '../config/area.json';
@@ -41,6 +43,7 @@ import { addOldCity } from './map/old-city';
 import { addNames } from './map/names';
 import { freeFrame, wholeArea } from './map/opening-view';
 import { readShapes } from './map/shapes';
+import { addShips } from './map/ships-layer';
 import { ShapeStore } from './map/shape-store';
 import { keepSteady } from './map/steady';
 import { SIGN_FONT } from './map/tram-signs';
@@ -71,12 +74,13 @@ async function start(): Promise<void> {
   document.title = `${PLACE.name} through time`;
   document.getElementById('place')!.textContent = PLACE.name;
 
-  const [overview, ground, places, oldCity, trams, , landmarkShapes] = await Promise.all([
+  const [overview, ground, places, oldCity, trams, ships, , landmarkShapes] = await Promise.all([
     loadOverview(OVERVIEW_URL, END_YEAR),
     loadGround(GROUND_STYLE_URL),
     loadPlaces(PLACES_URL),
     loadOldCity(CANALS_URL, WALL_URL, BRIDGES_URL, FIELDS_URL),
     loadTrams(TRAMS_URL),
+    loadShips(SHIPS_URL),
     document.fonts.load(SIGN_FONT).catch(() => []),
     fetchUnzipped(LANDMARK_SHAPES_URL)
       .then(readShapes)
@@ -110,6 +114,8 @@ async function start(): Promise<void> {
   if (oldCity) addWaterLines(map);
   const tramLines = trams && addTrams(map, trams, rising);
   addVeil(map, area);
+  // Without the old canals, a ship could sail where the map shows no water.
+  const showShips = ships && oldCity ? addShips(map, ships, area, rising, PLAY_SECONDS) : () => {};
   const view = addBuildings(map, overview, store, landmarkShapes, rising);
   const names = addNames(map, overview, LANDMARKS, DISTRICTS, places, rising, END_YEAR);
   tramLines?.addSigns();
@@ -127,6 +133,7 @@ async function start(): Promise<void> {
     view.show(clock.current.year);
     names.show(clock.current.year);
     showOldCity(clock.current.year);
+    showShips(clock.current.year);
     tramLines?.show(clock.current.year);
     fadeRoads(clock.current.year);
   };
