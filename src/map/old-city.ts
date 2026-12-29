@@ -13,9 +13,6 @@ export const WALL = 'city-wall';
 const FIELDS = 'fields';
 /** Meadows, between the colour of the parks and that of the land. */
 const FIELD_COLOR = '#dfe0b4';
-const STREET_NAMES = 'transportation_name';
-/** The parts of the ground map with names that belong to a street, a canal or a quarter. */
-const NAMES_OF_TODAY = [STREET_NAMES, 'water_name', 'waterway', 'place'];
 /** Grass on an earth bank. */
 const WALL_COLOR = '#b4bf86';
 /** Smaller changes than this cannot be seen. */
@@ -63,23 +60,6 @@ export function addOldCity(
     at: createPresence(lifetime, timing.pacing, timing.startYear, timing.duration),
     shown: 0,
   });
-
-  // They lie on top of today's streets, which were not there yet.
-  map.addSource(FIELDS, { type: 'geojson', promoteId: 'id', data: fields });
-  map.addLayer(
-    {
-      id: FIELDS,
-      type: 'fill',
-      source: FIELDS,
-      paint: {
-        'fill-color': FIELD_COLOR,
-        'fill-opacity': present,
-        'fill-opacity-transition': { duration: 0 },
-        'fill-antialias': false,
-      },
-    },
-    firstName,
-  );
 
   const water = (source: string, features: OldCity['canals']['features'], before?: string) => {
     map.addSource(source, {
@@ -146,6 +126,20 @@ export function addOldCity(
     });
   }
 
+  // They lie on top of today's streets and all names, which were not there yet.
+  map.addSource(FIELDS, { type: 'geojson', promoteId: 'id', data: fields });
+  map.addLayer({
+    id: FIELDS,
+    type: 'fill',
+    source: FIELDS,
+    paint: {
+      'fill-color': FIELD_COLOR,
+      'fill-opacity': present,
+      'fill-opacity-transition': { duration: 0 },
+      'fill-antialias': false,
+    },
+  });
+
   map.addSource(WALL, {
     type: 'geojson',
     promoteId: 'name',
@@ -192,39 +186,33 @@ export function addOldCity(
       map.setFeatureState({ source: thing.source, id: thing.id }, { present: now });
     }
     showBridges(progress);
-    const showing = (kind: string) =>
-      things.filter(({ source, shown }) => source === kind && shown > 0).map(({ id }) => id);
-    showStreetNames(showing(NAMES), showing(FIELDS));
+    showStreetNames(
+      things.filter(({ source, shown }) => source === NAMES && shown > 0).map(({ id }) => id),
+    );
   };
 
   function createStreetNames(target: Map, all: LayerSpecification[]) {
     const nameLayers = all.flatMap((layer) =>
-      layer.type === 'symbol' && NAMES_OF_TODAY.includes(layer['source-layer'] ?? '')
-        ? [{ id: layer.id, filter: layer.filter, isStreet: layer['source-layer'] === STREET_NAMES }]
+      layer.type === 'symbol' && layer['source-layer'] === 'transportation_name'
+        ? [{ id: layer.id, filter: layer.filter }]
         : [],
     );
     const street = new globalThis.Map(
       named.map(({ properties: { id, name } }) => [id, STREET_TODAY[name] ?? name]),
     );
     let last = '';
-    /** A street has no name on the map while it is still a canal, and nothing has one in a field. */
-    return (openCanals: string[], openFields: string[]) => {
-      const key = [...openCanals, ...openFields].join();
+    /** A street has no name on the map while it is still a canal. */
+    return (openCanals: string[]) => {
+      const key = openCanals.join();
       if (key === last) return;
       last = key;
-      const inField = fields.features
-        .filter(({ properties: { id } }) => openFields.includes(id))
-        .map(({ geometry }): ExpressionSpecification => ['within', geometry]);
-      const onCanal: ExpressionSpecification = [
-        'in',
-        ['get', 'name'],
-        ['literal', openCanals.map((id) => street.get(id)!)],
+      const notWater: ExpressionSpecification = [
+        '!',
+        ['in', ['get', 'name'], ['literal', openCanals.map((id) => street.get(id)!)]],
       ];
-      for (const { id, filter, isStreet } of nameLayers) {
-        const early = isStreet ? [onCanal, ...inField] : inField;
-        const there: ExpressionSpecification = ['!', ['any', ...early]];
-        const both = filter ? (['all', filter, there] as ExpressionSpecification) : there;
-        target.setFilter(id, early.length ? both : (filter ?? null));
+      for (const { id, filter } of nameLayers) {
+        const both = filter ? (['all', filter, notWater] as ExpressionSpecification) : notWater;
+        target.setFilter(id, openCanals.length ? both : (filter ?? null));
       }
     };
   }

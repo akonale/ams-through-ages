@@ -8,7 +8,6 @@ from __future__ import annotations
 import json
 from collections import defaultdict
 
-from shapely.geometry import shape as to_geometry
 
 from build import OUTPUT as BUILDINGS
 from build import PLACE, ROOT

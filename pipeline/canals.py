@@ -39,6 +39,8 @@ BENT_FRONT = 45
 BESIDE = 35
 # Fields and canals outside the neighbourhoods belong to the nearest one, up to here.
 REACH = 700
+# Room beside the water for the line along its bank.
+BANK = 1
 GROW = 25
 # Never closer to a house than this.
 MIN_QUAY = 2
@@ -398,9 +400,19 @@ def build(config: dict, buildings: list[dict], water: list[dict], labels: list[d
             placeEstimated=True,
         )
     ]
+    # The page draws the fields over everything flat, so older water needs a hole in them.
+    def older_water(year: int):
+        old = [c for c in canals if (c["properties"]["dug"] or 0) < year]
+        return shapely.union_all([to_grid(c["geometry"]).buffer(BANK) for c in old])
+
     fields = [
         feature(
-            polygons(regions[zone["id"]].intersection(houses.convex_hull.buffer(FIELD_REACH)).simplify(2)),
+            polygons(
+                regions[zone["id"]]
+                .intersection(houses.convex_hull.buffer(FIELD_REACH))
+                .simplify(2)
+                .difference(older_water(zone["laidOut"]))
+            ),
             id=f"fields-{zone['id']}",
             laidOut=zone["laidOut"],
             source=zone["source"],
