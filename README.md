@@ -1,9 +1,9 @@
 # Streets through time
 
-A Dutch neighbourhood that builds itself. Press play and about 400 years pass in
+The inner city of Amsterdam, building itself. Press play and about 400 years pass in
 60 seconds, with each surviving building rising in the year it was built.
 
-The buildings are real: every building in the Jordaan that still stands today,
+The buildings are real: every building in the inner city that still stands today,
 from open Dutch registers. See `pipeline/report.md` for the counts.
 
 ## Run it
@@ -22,7 +22,7 @@ Every push to `main` is tested, built and published to GitHub Pages
 
 | Path | What it does |
 |---|---|
-| `config/place.json` | The place: name, CBS neighbourhood code, bounding box, camera, first year. Change this to switch neighbourhood, then run the pipeline |
+| `config/place.json` | The place: name, CBS neighbourhood codes, which of them have a street view, bounding box, camera, first year. Change this to switch to another area, then run the pipeline |
 | `config/events.json` | What happened in the city: year, headline, one sentence, and the page that confirms it. Belongs to the place |
 | `config/landmarks.json` | The landmarks: name, building ids, a fact, and the page that confirms it |
 | `src/config.ts` | Other settings: play time, rise time, addresses |
@@ -89,7 +89,7 @@ python3 -m unittest discover pipeline      # tests of the cleaning rules
 ```
 
 Downloads are kept in `pipeline/cache/`, which is not in git. Delete it to fetch
-fresh data. A first run of `build.py` takes about a minute, and of `street.py`
+fresh data. A first run of `build.py` takes about six minutes, and of `street.py`
 about ten.
 
 | Source | Gives | Licence |
@@ -97,7 +97,7 @@ about ten.
 | OpenStreetMap, via `tiles.openfreemap.org` | Names of cafés, churches and other places | ODbL |
 | BAG, via `api.pdok.nl` | Outline, year, use, status, address | Public domain |
 | 3DBAG by tudelft3d and 3DGI, via `api.3dbag.nl` (redirects to `archive.3dbag.nl`) | Height, floors, roof | CC BY 4.0 |
-| CBS neighbourhoods 2025, via `api.pdok.nl` | The boundary of the Jordaan | CC BY 4.0 |
+| CBS neighbourhoods 2025, via `api.pdok.nl` | The boundaries of the neighbourhoods | CC BY 4.0 |
 | BGT, via `api.pdok.nl` | Canals, bridges and tram tracks on the map. Streets, canals, bridges and trees in the street view | CC0 |
 | NWB, via `api.pdok.nl` | Street names in the street view | CC0 |
 
@@ -136,11 +136,15 @@ the facts in `source`. After a change, run `build.py`, `shapes.py` and `street.p
 ## Canals and the city wall
 
 `public/data/canals.geojson` holds each canal as polygons, and
-`public/data/city-wall.geojson` the wall of 1613. `src/map/old-city.ts` draws them.
+`public/data/city-wall.geojson` the wall of 1613. `public/data/fields.geojson` is the
+farmland that the city grew over, in two steps (`laidOut`): 1612 for the Jordaan and the
+western canals, 1658 for the rest of the ring. `src/map/old-city.ts` draws them. The
+fields lie on top of today's streets until their year. The town inside the Singel is
+taken as laid out before 1600.
 
 | Property | Notes |
 |---|---|
-| `kind` | `canal` is still water, `filled` is now a street, `moat` is the wider Buitensingel before 1870 |
+| `kind` | `canal` is still water, `filled` is now land, `moat` is the wider Buitensingel before 1870 |
 | `dug` | Year the water appears, or `null` when no source was found. It then always shows |
 | `filled`, `filledUntil` | Years the filling-in began and ended, or `null` when it is still water |
 | `dugEstimated`, `widthEstimated` | `true` when the year is approximate, or the place and width are worked out |
@@ -154,8 +158,16 @@ these are estimates:
   fronts there are 28 m apart, exactly as along the canals that still exist, whose
   water is 13 m wide, so they get 13 m too. Kannegieter calls the Goudsbloemgracht
   "no more than a ditch". Its 4 m is a guess.
+- **Bent canals** of the old town (`bent` in the config) follow the middle between the
+  house fronts, up to `front` metres apart. `continues` marks one that goes on from
+  water that is still there, such as the Damrak and the Rokin.
+- **The Stationseiland** was made in the IJ in 1882–1884. Its outline is measured.
+- **The moat** in the south gets its 60 m until 1875. That year is an estimate.
 - **The wall** follows the Marnixstraat, 20 m wide and 5 m high. Its bastions,
   mills and gates are left out.
+- **Not there yet:** the wall south and east of the Leidsegracht, the Houtgracht and
+  Leprozengracht (Waterlooplein), the Nieuwe Looiersgracht, and the land won in the
+  Westerdok.
 - **The Doorvaart** crosses the line of the wall, so it appears once the wall is gone.
 
 Sources disagree on the Rozengracht: 1889 or 1890. The council was told on 1 August
@@ -164,17 +176,17 @@ between those years.
 
 ## Bridges
 
-`public/data/bridges.json` holds today's bridges in and around the Jordaan. For
+`public/data/bridges.json` holds today's bridges in and around the inner city. For
 each one, the two sides and the rows of piers are measured (BGT), so a bridge has
 as many openings as in reality. The register has no heights, types or building
 years. `HEIGHTS` in `src/map/bridges.ts` sets the hump, and every opening is drawn
 as an arch, also where the real bridge is flat. A bridge appears with its canal
-(`from`), and those over the Singelgracht in 1870, when it got its present width.
+(`from`), and those over the Singelgracht in 1870 or 1875, when it got its present width.
 `src/map/bridges-layer.ts` draws them.
 
 ## Trams
 
-`config/trams.json` holds every tram line through the area: its colours, its routes
+`config/trams.json` holds every tram line through the Jordaan (the rest of the city is still to do): its colours, its routes
 and their dates, each with a source. Never add one from memory.
 `pipeline/trams.py` turns it into `public/data/trams.geojson`, with a lane for each
 line next to the others of those years. `src/map/trams.ts` draws them.
@@ -193,9 +205,9 @@ line next to the others of those years. `src/map/trams.ts` draws them.
 
 ## Street view
 
-`public/data/street/` holds the neighbourhood in squares of 100 m, so a visitor
+`public/data/street/` holds the Jordaan (`streetView` in the config) in squares of 100 m, so a visitor
 only loads what is near. `pipeline/street.py` writes them and `src/street/cell.ts`
-reads them.
+reads them. From close by, the map only offers the street view where there is one.
 
 | Real | Made up |
 |---|---|
@@ -214,7 +226,7 @@ Every building with a known year has a note. The year sets the pitch range and
 the voice, the id picks the note in that range, and the building's volume sets
 the loudness. Notes fall on the nearest beat, so they can be up to a tenth of a
 second away from their building. In busy years, buildings that rise on the same
-beat share notes. To change the mood, edit `INSTRUMENTS` in
+beat share notes, and the more buildings the area has, the less each adds. To change the mood, edit `INSTRUMENTS` in
 `src/sound/instruments.ts`.
 
 ## Building data

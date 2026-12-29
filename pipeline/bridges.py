@@ -26,6 +26,7 @@ STEPS = 13
 MIN_SIDE = 2.5
 # Longer than any bridge over a canal here. The railway runs over water too.
 MAX_SIDE = 60
+AROUND = 5
 
 
 def sides(deck, water) -> list[LineString]:
@@ -83,20 +84,39 @@ def main() -> None:
     houses = [to_grid(f["geometry"]) for f in json.loads((data / "buildings.geojson").read_text())["features"]]
     view = shapely.union_all([h.envelope for h in houses]).convex_hull.buffer(MARGIN)
 
+    features = json.loads((data / "canals.geojson").read_text())["features"]
     canals = [
         (f["properties"]["id"], to_grid(f["geometry"]).buffer(0.2))
-        for f in json.loads((data / "canals.geojson").read_text())["features"]
+        for f in features
         if f["properties"]["kind"] == "canal"
     ]
-    dug = {c["name"]: c["dug"] for c in config["today"]}
-    moat = config["moat"]
+    dug = {c["properties"]["id"]: c["properties"]["dug"] for c in features}
+    # The first part of the old moat to get its present width keeps the plain name.
+    narrowed = {
+        m["canal"] if m["zone"] == "west" else f"{m['canal']}-{m['zone']}": m["filled"]
+        for m in config["moats"]
+    }
 
-    def first_year(canal: str) -> int:
-        """No register says when a bridge was built, so it comes with the canal as it is now."""
-        year = moat["filled"] if canal == moat["canal"] else dug.get(canal, 0)
-        return max(year, place["laidOut"])
+    fields = [
+        (to_grid(f["geometry"]), f["properties"]["laidOut"])
+        for f in json.loads((data / "fields.geojson").read_text())["features"]
+    ]
+    # Bridges to the station island came with the island.
+    fields += [
+        (to_grid(f["geometry"]), f["properties"]["filledUntil"])
+        for f in features
+        if f["properties"]["kind"] == "filled" and f["properties"]["line"] is None
+    ]
 
-    water = shapely.union_all([g for _, g in canals])
+    def first_year(canal: str, deck) -> int:
+        """No register says when a bridge was built, so it comes with the canal as it is now.
+
+        Over older water, such as the Amstel, it comes with the streets on its banks.
+        """
+        banks = [year for field, year in fields if field.distance(deck) < AROUND]
+        return max(narrowed.get(canal) or dug[canal] or 0, place["startYear"], *banks[-1:])
+
+    tree = shapely.STRtree([g for _, g in canals])
     parts = fetch_ground("overbruggingsdeel", bbox)
     kind = lambda f: f["properties"]["type_overbruggingsdeel"]
     piers = [to_grid(f["geometry"]) for f in parts if kind(f) == "pijler"]
@@ -112,21 +132,27 @@ def main() -> None:
 
     bridges, skipped = [], []
     for deck in decks:
-        if not deck.intersects(view) or deck.intersection(water).area < 8:
+        if not deck.intersects(view):
+            continue
+        # Only the water around this bridge: all of it together is slow to work with.
+        around = deck.buffer(AROUND)
+        here = [canals[i] for i in tree.query(around, predicate="intersects")]
+        water = shapely.union_all([g.intersection(around) for _, g in here])
+        if deck.intersection(water).area < 8:
             continue
         both = pair(shapely.Polygon(deck.exterior), water)
         if both is None:
             skipped.append((round(deck.centroid.x), round(deck.centroid.y), round(deck.area)))
             continue
         left, right = both
-        canal = max(canals, key=lambda c: c[1].intersection(deck).area)[0]
+        canal = max(here, key=lambda c: c[1].intersection(deck).area)[0]
         label = min(names, key=lambda n: n[1].distance(deck))
         name = label[0] if label[1].distance(deck) < 6 else None
         bridges.append(
             {
                 "name": name,
                 "canal": canal,
-                "from": first_year(canal),
+                "from": first_year(canal, deck),
                 "piers": pier_places(left, right, piers),
                 "left": lng_lat(left),
                 "right": lng_lat(right),

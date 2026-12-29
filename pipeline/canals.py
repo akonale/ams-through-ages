@@ -1,4 +1,4 @@
-"""Builds public/data/canals.geojson and public/data/city-wall.geojson.
+"""Builds public/data/canals.geojson, city-wall.geojson and fields.geojson.
 
 Today's water comes from the BGT register. The years come from config/canals.json,
 where each one names its source. Filled-in canals are not in any open register we
@@ -15,13 +15,16 @@ import shapely
 from pyproj import Transformer
 from shapely.geometry import LineString, Point, mapping, shape
 
-from sources import TO_DUTCH_GRID, fetch_ground
+from sources import TO_DUTCH_GRID, fetch_ground, fetch_neighbourhoods, fetch_roads
 
 ROOT = Path(__file__).parent.parent
 TO_LNG_LAT = Transformer.from_crs("EPSG:28992", "EPSG:4326", always_xy=True)
 
 # The page hides the ground 240 m away from the buildings.
 MARGIN = 400
+FIELD_REACH = 240
+# Water that was there before the city: it has no year, on either side.
+UNDATED_WATER = {"Amstel", "Binnenamstel", "Het IJ", "Oosterdok", "Open Havenfront"}
 STEP = 4
 MAX_FRONT = 30
 # House fronts are 28 m apart along the canals that are still there (Bloemgracht,
@@ -29,6 +32,16 @@ MAX_FRONT = 30
 WATER_SHARE = 13 / 28
 # "No more than a ditch", in a street of 12.6 m. The width itself is a guess.
 DITCH_SHARE = 4 / 12.6
+# Bent canals: walk along the street in steps, and look this far for the houses.
+BENT_STEP = 12
+BENT_FRONT = 45
+# Quays run this close along the water.
+BESIDE = 35
+# Fields and canals outside the neighbourhoods belong to the nearest one, up to here.
+REACH = 700
+# Room beside the water for the line along its bank.
+BANK = 1
+GROW = 25
 # Never closer to a house than this.
 MIN_QUAY = 2
 
@@ -80,6 +93,80 @@ def middle_of_street(rough: LineString, houses) -> tuple[LineString, float]:
     return line, width
 
 
+def rough_middle(lines: list) -> LineString:
+    """One line through all the lanes of a street, however many it has."""
+    points = np.vstack([line.segmentize(4).coords for line in lines])
+    centre = points.mean(axis=0)
+    ahead = np.linalg.svd(points - centre, full_matrices=False)[2][0]
+    along = (points - centre) @ ahead
+    bins = np.floor((along - along.min()) / BENT_STEP).astype(int)
+    return LineString([points[bins == b].mean(axis=0) for b in np.unique(bins)])
+
+
+def bent_middle(lines: list, houses, front: float = BENT_FRONT) -> tuple[LineString, float]:
+    """The line halfway between the house fronts of a street that is not straight."""
+    line = rough_middle(lines)
+    nearby = houses.intersection(line.buffer(front + 1))
+    width = 0.0
+    for _ in range(3):
+        at = np.linspace(0, line.length, max(4, round(line.length / BENT_STEP)))
+        points = np.array([line.interpolate(d).coords[0] for d in at])
+        ahead = np.gradient(points, axis=0)
+        ahead /= np.linalg.norm(ahead, axis=1)[:, None]
+        left = np.column_stack([-ahead[:, 1], ahead[:, 0]])
+        shifts, widths = np.full(len(at), np.nan), np.full(len(at), np.nan)
+        for i, point in enumerate(points):
+            here = Point(point)
+            sides = [
+                LineString([point, point + side * front]).intersection(nearby)
+                for side in (left[i], -left[i])
+            ]
+            if nearby.contains(here) or any(side.is_empty for side in sides):
+                continue
+            a, b = (here.distance(side) for side in sides)
+            shifts[i], widths[i] = (a - b) / 2, a + b
+        width = float(np.nanmedian(widths))
+        # Side streets and squares have no front, so there the line goes straight on.
+        shifts[np.abs(widths - width) > width / 3] = np.nan
+        known = ~np.isnan(shifts)
+        shifts = np.interp(at, at[known], shifts[known])
+        padded = np.pad(shifts, 2, mode="edge")
+        shifts = np.array([np.median(padded[i : i + 5]) for i in range(len(shifts))])
+        line = LineString(points + left * shifts[:, None]).simplify(1.0)
+    return line, width
+
+
+def largest_group(lines: list) -> list:
+    """The pieces of street that lie together, without the leftovers elsewhere."""
+    groups = shapely.get_parts(shapely.union_all([line.buffer(BESIDE) for line in lines]))
+    most = max(groups, key=lambda g: sum(p.length for p in lines if g.contains(p)))
+    return [line for line in lines if most.contains(line)]
+
+
+def reach_water(line: LineString, water, metres: float) -> LineString:
+    """Makes both ends longer when there is water to meet within some metres."""
+    points = [np.array(c) for c in line.coords]
+    for first, second, at in ((0, 1, 0), (-1, -2, len(points))):
+        ahead = points[first] - points[second]
+        ahead = ahead / np.linalg.norm(ahead)
+        ray = LineString([points[first], points[first] + ahead * metres])
+        if ray.intersects(water):
+            gap = Point(points[first]).distance(ray.intersection(water)) + 2
+            points.insert(at, points[first] + ahead * gap)
+        points = [np.array(p) for p in points]
+    return LineString(points)
+
+
+def share_out(zones: dict[str, object], town) -> dict[str, object]:
+    """Gives the ground around the neighbourhoods to the nearest zone."""
+    regions = {**zones, "town": town}
+    for _ in range(REACH // GROW):
+        for name in regions:
+            others = shapely.union_all([g for other, g in regions.items() if other != name])
+            regions[name] = regions[name].buffer(GROW).difference(others)
+    return regions
+
+
 def extend(line: LineString, metres: float) -> LineString:
     start, end = np.array(line.coords[0]), np.array(line.coords[-1])
     along = (end - start) / line.length * metres
@@ -112,7 +199,7 @@ def feature(geometry, **properties) -> dict:
     return {"type": "Feature", "properties": properties, "geometry": mapping(rounded)}
 
 
-def build(config: dict, buildings: list[dict], water: list[dict], labels: list[dict]):
+def build(config: dict, buildings: list[dict], water: list[dict], labels: list[dict], roads: list[dict], areas: dict):
     outlines = [(to_grid(b["geometry"]), b["properties"]["year"]) for b in buildings]
     houses = shapely.union_all([g for g, _ in outlines])
     view = houses.convex_hull.buffer(MARGIN)
@@ -135,14 +222,46 @@ def build(config: dict, buildings: list[dict], water: list[dict], labels: list[d
     today = {name: shapely.union_all(parts) for name, parts in pieces.items()}
     all_water = shapely.union_all(list(today.values()))
 
+    zones = {
+        zone["id"]: shapely.union_all([areas[code] for code in zone["neighbourhoods"]]).buffer(1)
+        for zone in config["zones"]
+    }
+    town = shapely.union_all(list(areas.values())).difference(shapely.union_all(list(zones.values())))
+    for zone in config["zones"]:
+        if "until" not in zone:
+            continue
+        # The strip between the old town and this canal was already built on.
+        parts = shapely.get_parts(zones[zone["id"]].difference(today[zone["until"]]))
+        strip = [p for p in parts if p.distance(town) < 5 and p.area < zones[zone["id"]].area / 3]
+        town = shapely.union_all([town, *strip])
+        zones[zone["id"]] = zones[zone["id"]].difference(shapely.union_all(strip))
+    regions = share_out(zones, town)
+
     dates = {c["name"]: c for c in config["today"]}
-    canals = []
+    pieces_today = []
     for name, geometry in sorted(today.items()):
         known = dates.get(name, {})
+        for zone in config["zones"]:
+            later = zone.get("canals")
+            inside = geometry.intersection(regions[zone["id"]]) if later else shapely.Point()
+            # A canal can be older on one side of the city than on the other.
+            if not later or polygons(inside).is_empty or known.get("dug", 0) == later["dug"]:
+                continue
+            # One along the edge of a zone was dug in one go, on both sides of the line.
+            if known.get("edge") or name in UNDATED_WATER or (known and known["dug"] < 1600):
+                continue
+            pieces_today.append((f"{name}-{zone['id']}", name, inside, later))
+            geometry = geometry.difference(regions[zone["id"]])
+        pieces_today.append((name, name, geometry, known))
+
+    canals = []
+    for id_, name, geometry, known in pieces_today:
+        if polygons(geometry).is_empty:
+            continue
         canals.append(
             feature(
                 polygons(geometry),
-                id=name,
+                id=id_,
                 name=name,
                 kind="canal",
                 dug=known.get("dug"),
@@ -179,6 +298,67 @@ def build(config: dict, buildings: list[dict], water: list[dict], labels: list[d
             )
         )
 
+    for canal in config["bent"]:
+        street = canal.get("street", canal["name"])
+        lines = [
+            part
+            for road in roads
+            if road["properties"]["stt_naam"] == street
+            for part in shapely.get_parts(to_grid(road["geometry"]))
+        ]
+        if "between" in canal:
+            ends = shapely.union_all([today[name] for name in canal["between"]])
+            strip = ends.convex_hull.difference(ends.buffer(1))
+            reach = [today[name].buffer(120) for name in canal["between"]]
+            lines = [p for p in lines if all(p.intersects(r) for r in reach)]
+            lines = [q for p in lines for q in shapely.get_parts(p.intersection(strip)) if q.length > 5]
+        if canal.get("continues"):
+            # Part of it is still there, so only the street beyond that was water.
+            rest = today[canal["name"]].convex_hull.buffer(BESIDE)
+            lines = [q for p in lines for q in shapely.get_parts(p.difference(rest)) if q.length > 5]
+            lines = largest_group(lines)
+        # What was built on the water afterwards does not count.
+        before = standing(canal["filled"])
+        middle, street_width = bent_middle(lines, before, canal.get("front", BENT_FRONT))
+        middle = reach_water(middle, all_water, 90)
+        width = street_width * WATER_SHARE
+        surface = middle.buffer(width / 2, cap_style="flat")
+        surface = surface.difference(shapely.union_all([before.buffer(MIN_QUAY), all_water]))
+        print(f"{canal['name']}: {middle.length:.0f} m long, street {street_width:.1f} m, water {width:.1f} m")
+        canals.append(
+            feature(
+                polygons(surface),
+                id=f"{canal['name']}-filled",
+                name=canal["name"],
+                kind="filled",
+                **{k: canal[k] for k in ("dug", "dugEstimated", "dugSource", "filled", "filledUntil", "filledSource")},
+                widthEstimated=True,
+                line=[[round(v, 6) for v in TO_LNG_LAT.transform(*c)] for c in middle.coords],
+            )
+        )
+
+    for land in config["land"]:
+        spot = Point(TO_DUTCH_GRID.transform(*land["at"]))
+        islands = shapely.get_parts(view.difference(all_water.buffer(0.3)))
+        island = next(part for part in islands if part.contains(spot))
+        print(f"{land['name']}: {island.area / 1e4:.1f} hectares")
+        canals.append(
+            feature(
+                island,
+                id=f"{land['name']}-filled",
+                name=land["name"],
+                kind="filled",
+                dug=None,
+                dugEstimated=True,
+                dugSource=None,
+                filled=land["made"],
+                filledUntil=land["madeUntil"],
+                filledSource=land["source"],
+                widthEstimated=False,
+                line=None,
+            )
+        )
+
     wall = config["wall"]
     points = label_points(labels, wall["street"], "Weg")
     path = LineString(sorted(((p.x, p.y) for p in points), key=lambda c: c[1]))
@@ -190,26 +370,29 @@ def build(config: dict, buildings: list[dict], water: list[dict], labels: list[d
     end = today[wall["endsAt"]].bounds[1]
     wall_surface = wall_surface.intersection(shapely.box(0, end, 1e6, 1e6))
 
-    moat = config["moat"]
-    canal = today[moat["canal"]]
-    around = moat_surface(canal, moat["width"]).intersection(houses.convex_hull.buffer(150))
-    around = around.difference(shapely.union_all([wall_surface, inner, standing(moat["filled"])]))
-    canals.append(
-        feature(
-            polygons(around),
-            id=f"{moat['name']}-filled",
-            name=moat["name"],
-            kind="moat",
-            dug=moat["dug"],
-            dugEstimated=False,
-            dugSource=moat["source"],
-            filled=moat["filled"],
-            filledUntil=moat["filled"],
-            filledSource=moat["source"],
-            widthEstimated=False,
-            line=None,
+    for moat in config["moats"]:
+        canal = today[moat["canal"]]
+        around = moat_surface(canal, moat["width"]).intersection(houses.convex_hull.buffer(150))
+        around = around.intersection(regions[moat["zone"]])
+        around = around.difference(shapely.union_all([wall_surface, inner, standing(moat["filled"])]))
+        # Ponds nearby carry the name of the canal too.
+        around = shapely.union_all([p for p in shapely.get_parts(around) if p.area > 5000])
+        canals.append(
+            feature(
+                polygons(around),
+                id=f"{moat['name']}-{moat['zone']}-filled",
+                name=moat["name"],
+                kind="moat",
+                dug=moat["dug"],
+                dugEstimated=False,
+                dugSource=moat["source"],
+                filled=moat["filled"],
+                filledUntil=moat["filled"],
+                filledSource=moat["source"],
+                widthEstimated=False,
+                line=None,
+            )
         )
-    )
     walls = [
         feature(
             polygons(wall_surface),
@@ -217,7 +400,26 @@ def build(config: dict, buildings: list[dict], water: list[dict], labels: list[d
             placeEstimated=True,
         )
     ]
-    return canals, walls
+    # The page draws the fields over everything flat, so older water needs a hole in them.
+    def older_water(year: int):
+        old = [c for c in canals if (c["properties"]["dug"] or 0) < year]
+        return shapely.union_all([to_grid(c["geometry"]).buffer(BANK) for c in old])
+
+    fields = [
+        feature(
+            polygons(
+                regions[zone["id"]]
+                .intersection(houses.convex_hull.buffer(FIELD_REACH))
+                .simplify(2)
+                .difference(older_water(zone["laidOut"]))
+            ),
+            id=f"fields-{zone['id']}",
+            laidOut=zone["laidOut"],
+            source=zone["source"],
+        )
+        for zone in config["zones"]
+    ]
+    return canals, walls, fields
 
 
 def keep_away(path: LineString, canal, metres: float) -> LineString:
@@ -245,10 +447,19 @@ def main() -> None:
     buildings = json.loads((data / "buildings.geojson").read_text())["features"]
     west, south, east, north = place["bbox"]
     bbox = (west - 0.006, south - 0.004, east + 0.006, north + 0.004)
-    canals, walls = build(
-        config, buildings, fetch_ground("waterdeel", bbox), fetch_ground("openbareruimtelabel", bbox)
+    areas = {
+        code: _project(area, TO_DUTCH_GRID)
+        for code, area in fetch_neighbourhoods(place["neighbourhoods"], place["bbox"]).items()
+    }
+    canals, walls, fields = build(
+        config,
+        buildings,
+        fetch_ground("waterdeel", bbox),
+        fetch_ground("openbareruimtelabel", bbox),
+        fetch_roads(bbox),
+        areas,
     )
-    for name, features in (("canals", canals), ("city-wall", walls)):
+    for name, features in (("canals", canals), ("city-wall", walls), ("fields", fields)):
         body = ",\n".join(json.dumps(f, ensure_ascii=False, separators=(",", ":")) for f in features)
         (data / f"{name}.geojson").write_text(f'{{"type":"FeatureCollection","features":[\n{body}\n]}}\n')
         print(f"{name}: {len(features)} features")

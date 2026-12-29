@@ -25,7 +25,7 @@ from sources import (
     TO_DUTCH_GRID,
     fetch_buildings,
     fetch_ground,
-    fetch_neighbourhood,
+    fetch_neighbourhoods,
     fetch_roads,
     fetch_solids,
 )
@@ -274,7 +274,9 @@ def to_grid_matrix(origin, bbox) -> list[float]:
 
 def main() -> None:
     place = json.loads(PLACE.read_text("utf-8"))
-    boundary_lnglat = to_geometry(fetch_neighbourhood(place["neighbourhoodCode"], place["bbox"]))
+    boundary_lnglat = unary_union(
+        list(fetch_neighbourhoods(place["streetView"], place["bbox"]).values())
+    )
     boundary = to_metres(boundary_lnglat)
     area = boundary.buffer(SURROUNDINGS)
     bbox = TO_DUTCH_GRID.transform_bounds(*area.bounds, direction="INVERSE")

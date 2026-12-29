@@ -10,7 +10,7 @@ const ROAD_SOURCES = new Set([
 /** The plan of the streets is still the old one, so they show well from the start. */
 const WHEN_LAID_OUT = 0.45;
 /** Years it takes before the new streets are all there. */
-const LAYING_OUT = 13;
+export const LAYING_OUT = 13;
 /** Changing a layer costs time, so the fade moves in steps and glides between them. */
 const STEPS = 20;
 const GLIDE_MS = 600;

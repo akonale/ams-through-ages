@@ -31,6 +31,11 @@ export const STEP_SECONDS = 60 / 80 / 4;
 /** Notes allowed at once on each sixteenth, so a building boom has a pulse. */
 const NOTES_PER_STEP = [4, 1, 2, 1] as const;
 
+/** Loudness a note gains from another building that shares it, as a share of that one's own. */
+const GAIN = 0.1;
+/** With more buildings than this each adds less, or every note would be as loud as it can be. */
+const FULL_GAIN_UP_TO = 3600;
+
 /** D major pentatonic: any of its notes sound good together. */
 const SCALE = [0, 2, 4, 7, 9] as const;
 /** D2. It carries on small speakers because the low voices are rich in overtones. */
@@ -61,6 +66,7 @@ export function loudnessFor(volume: number): number {
  */
 export function writeScore(buildings: BuildingCollection, options: ScoreOptions): Note[] {
   const { pacing, playSeconds, startYear, endYear, bbox, bearing } = options;
+  const gain = GAIN * Math.min(1, FULL_GAIN_UP_TO / buildings.features.length);
   const steps = new Map<number, Map<number, Note>>();
 
   for (const { properties, geometry } of buildings.features) {
@@ -83,32 +89,32 @@ export function writeScore(buildings: BuildingCollection, options: ScoreOptions)
     let chord = steps.get(step);
     if (!chord) steps.set(step, (chord = new Map()));
     const same = chord.get(midi);
-    chord.set(midi, same ? merge(same, note) : note);
+    chord.set(midi, same ? merge(same, note, gain) : note);
   }
 
   return [...steps.entries()]
     .sort(([a], [b]) => a - b)
-    .flatMap(([step, chord]) => thin([...chord.values()], NOTES_PER_STEP[step % 4]!));
+    .flatMap(([step, chord]) => thin([...chord.values()], NOTES_PER_STEP[step % 4]!, gain));
 }
 
 /** Keeps the loudest notes and lets the others join the nearest one kept. */
-function thin(chord: Note[], limit: number): Note[] {
+function thin(chord: Note[], limit: number, gain: number): Note[] {
   const byLoudness = chord.sort((a, b) => b.loudness - a.loudness);
   const kept = byLoudness.slice(0, limit);
   for (const extra of byLoudness.slice(limit)) {
     const distances = kept.map(({ midi }) => Math.abs(midi - extra.midi));
     const nearest = distances.indexOf(Math.min(...distances));
-    kept[nearest] = merge(kept[nearest]!, extra);
+    kept[nearest] = merge(kept[nearest]!, extra, gain);
   }
   return kept;
 }
 
 /** The louder building leads; the other makes the note slightly louder. */
-function merge(a: Note, b: Note): Note {
+function merge(a: Note, b: Note, gain: number): Note {
   const [lead, other] = a.loudness >= b.loudness ? [a, b] : [b, a];
   return {
     ...lead,
-    loudness: Math.min(1, lead.loudness + 0.1 * other.loudness),
+    loudness: Math.min(1, lead.loudness + gain * other.loudness),
     buildings: a.buildings + b.buildings,
   };
 }

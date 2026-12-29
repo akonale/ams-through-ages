@@ -20,7 +20,7 @@ from shapely.geometry import shape as to_geometry
 
 import landmarks
 import overview
-from sources import TO_DUTCH_GRID, fetch_buildings, fetch_neighbourhood, fetch_solids
+from sources import TO_DUTCH_GRID, fetch_buildings, fetch_boundary, fetch_solids
 from street_geometry import (
     BLANK,
     CROWN,
@@ -277,7 +277,7 @@ def from_local(east: float, north: float, origin) -> tuple[float, float]:
 def main() -> None:
     place = json.loads(PLACE.read_text("utf-8"))
     features = json.loads(BUILDINGS.read_text("utf-8"))["features"]
-    boundary = to_geometry(fetch_neighbourhood(place["neighbourhoodCode"], place["bbox"]))
+    boundary = fetch_boundary(place)
     solids = fetch_solids(boundary.bounds)
     outlines = {
         record["properties"]["identificatie"]: shapely.make_valid(

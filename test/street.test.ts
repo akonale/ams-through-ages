@@ -1,11 +1,12 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
+import type { BuildingCollection } from '../src/data/buildings';
 import type { CanalCollection } from '../src/data/canals';
 import { OldCanals } from '../src/street/old-canals';
 import place from '../config/place.json';
 import { FACADE_SIZE, GROUND, readCell } from '../src/street/cell';
-import { pavedAt, viewAlong, viewOf } from '../src/street/connect';
+import { hasStreets, pavedAt, viewAlong, viewOf } from '../src/street/connect';
 import { buildEdges, buildGround, buildHouses } from '../src/street/geometry';
 import { createProjection, nearestRoad, WalkMap, type StreetIndex } from '../src/street/walk-map';
 import { createPacing } from '../src/time/pacing';
@@ -23,13 +24,15 @@ const timing = { pacing: createPacing([1750], 1600, 2033), startYear: 1600, dura
 describe('street view data', () => {
   const cells = index.cells.map((cell) => readCell(unzip(`${cell.join('-')}.bin`), 2026));
 
-  it('has every building of the map, with the same year', () => {
+  it('has the buildings of the map in its part of the city, with the same year', () => {
     const map = JSON.parse(readFileSync('public/data/buildings.geojson', 'utf8')) as {
-      features: { properties: { id: string; year: number | null } }[];
+      features: BuildingCollection['features'];
     };
     const street = new Map(cells.flatMap((c) => c.buildings).map((b) => [b.id, b.year]));
     const known = map.features.filter(({ properties }) => street.has(properties.id));
-    expect(known.length / map.features.length).toBeGreaterThan(0.98);
+    // It also has some houses just outside the edge of the map.
+    expect(known.length).toBeGreaterThan(4000);
+    expect(known.length / street.size).toBeGreaterThan(0.9);
     for (const { properties } of known) expect(street.get(properties.id)).toBe(properties.year);
   });
 
@@ -88,6 +91,11 @@ describe('standing in the street', () => {
     }
   });
 
+  it('knows which part of the city it covers', () => {
+    expect(hasStreets(index, [4.8825, 52.3745])).toBe(true); // Bloemgracht
+    expect(hasStreets(index, [4.8963, 52.3663])).toBe(false); // Rembrandtplein
+  });
+
   it('knows street names', () => {
     const names = new Set(index.roads.map((road) => road.name));
     for (const name of ['Egelantiersgracht', 'Rozengracht', 'Westerstraat', 'Bloemgracht']) {
@@ -126,9 +134,10 @@ describe('canals that are streets today', () => {
   it('leaves a quay to stand on along every filled-in canal', () => {
     go(1750);
     for (const { properties } of canals.features) {
-      if (properties.kind !== 'filled') continue;
+      if (properties.kind !== 'filled' || !properties.line) continue;
       const [from, to] = properties.line!.map(projection.toLocal);
       const center: [number, number] = [(from![0] + to![0]) / 2, (from![1] + to![1]) / 2];
+      if (!hasStreets(index, projection.toLngLat(center))) continue;
       const quay = map.nearest(center)!;
       expect(old.covers(quay)).toBe(false);
       expect(Math.hypot(quay[0] - center[0], quay[1] - center[1])).toBeLessThan(12);

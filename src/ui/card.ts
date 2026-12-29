@@ -4,6 +4,7 @@ import type { Addresses } from '../data/addresses';
 import type { BuildingCollection, BuildingProps } from '../data/buildings';
 import { eraColor } from '../map/eras';
 import { pickBuilding } from '../map/selection';
+import type { Street } from '../street/connect';
 import type { Clock } from '../time/clock';
 import { riseStart, riseStartProgress, type RiseTiming } from '../time/rise';
 import { describeBuilding } from './describe';
@@ -32,7 +33,7 @@ export function connectCard(
   /** Makes one building stand out on the map. */
   highlight: (id: string | null) => void,
   /** Goes down to the street in front of a place. */
-  visit: (lngLat: [number, number]) => void,
+  street: Street,
   /** Real shapes, for the drawing of a landmark. */
   store: ShapeStore,
   addresses: Promise<Addresses>,
@@ -61,6 +62,14 @@ export function connectCard(
     const building = byId.get(id);
     return building !== undefined && startOf(building.properties) <= clock.current.year;
   };
+
+  function middleOf(id: string): [number, number] {
+    const { geometry } = byId.get(id)!;
+    const ring = geometry.type === 'Polygon' ? geometry.coordinates[0]! : geometry.coordinates[0]![0]!;
+    const middle = (axis: 0 | 1) =>
+      ring.reduce((sum, corner) => sum + corner[axis]!, 0) / ring.length;
+    return [middle(0), middle(1)];
+  }
 
   function close(): void {
     if (!selected && watchedUntil === null) return;
@@ -106,6 +115,12 @@ export function connectCard(
         .then((real) => real && selected?.id === id && drawing.replaceChildren(...real))
         .catch((error: unknown) => console.warn('A simple drawing:', error));
     }
+    const stand = find('card-street');
+    stand.hidden = true;
+    street
+      .reaches(middleOf(id))
+      .then((there) => selected?.id === id && (stand.hidden = !there))
+      .catch((error: unknown) => console.warn('No street view:', error));
     card.hidden = false;
     card.focus({ preventScroll: true });
     highlight(id);
@@ -148,12 +163,9 @@ export function connectCard(
   });
   find('card-street').addEventListener('click', () => {
     if (!selected) return;
-    const { geometry } = byId.get(selected.id)!;
-    const ring = geometry.type === 'Polygon' ? geometry.coordinates[0]! : geometry.coordinates[0]![0]!;
-    const middle = (axis: 0 | 1) =>
-      ring.reduce((sum, corner) => sum + corner[axis]!, 0) / ring.length;
+    const middle = middleOf(selected.id);
     close();
-    visit([middle(0), middle(1)]);
+    street.visit(middle);
   });
   return { open };
 }

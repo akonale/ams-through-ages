@@ -10,6 +10,13 @@
     "leidsegracht": { "title": "Leidsegracht, Wikipedia", "url": "https://en.wikipedia.org/wiki/Leidsegracht" },
     "leliegracht": { "title": "Leliegracht, Wikipedia", "url": "https://en.wikipedia.org/wiki/Leliegracht" },
     "brouwersgracht": { "title": "Brouwersgracht, Wikipedia", "url": "https://en.wikipedia.org/wiki/Brouwersgracht" },
+    "canals": { "title": "Canals of Amsterdam, Wikipedia", "url": "https://en.wikipedia.org/wiki/Canals_of_Amsterdam" },
+    "keizersgracht": { "title": "Nieuwe Keizersgracht, Wikipedia", "url": "https://en.wikipedia.org/wiki/Nieuwe_Keizersgracht" },
+    "reguliersgracht": { "title": "Reguliersgracht, Wikipedia", "url": "https://en.wikipedia.org/wiki/Reguliersgracht" },
+    "singelgracht": { "title": "Singelgracht, Wikipedia", "url": "https://en.wikipedia.org/wiki/Singelgracht" },
+    "vijzelgracht": { "title": "Vijzelgracht, Wikipedia", "url": "https://en.wikipedia.org/wiki/Vijzelgracht" },
+    "martelaarsgracht": { "title": "Martelaarsgracht, Wikipedia", "url": "https://en.wikipedia.org/wiki/Martelaarsgracht" },
+    "station": { "title": "Amsterdam Centraal station, Wikipedia", "url": "https://en.wikipedia.org/wiki/Amsterdam_Centraal_station" },
     "goudsbloemgracht": { "title": "Goudsbloemgracht, Wikipedia", "url": "https://en.wikipedia.org/wiki/Goudsbloemgracht" }
   },
   "today": [
@@ -23,10 +30,12 @@
     { "name": "Singelgracht", "dug": 1613, "dugEstimated": false, "dugSource": "wall" },
     { "name": "Herengracht", "dug": 1613, "dugEstimated": false, "dugSource": "museum" },
     { "name": "Leliegracht", "dug": 1613, "dugEstimated": true, "dugSource": "leliegracht" },
-    { "name": "Leidsegracht", "dug": 1615, "dugEstimated": true, "dugSource": "leidsegracht" },
+    { "name": "Leidsegracht", "edge": true, "dug": 1615, "dugEstimated": true, "dugSource": "leidsegracht" },
     { "name": "Prinsengracht", "dug": 1616, "dugEstimated": false, "dugSource": "kannegieter" },
     { "name": "Doorvaart", "dug": 1865, "dugEstimated": true, "dugSource": "wall" },
-    { "name": "Keizersgracht", "dug": 1616, "dugEstimated": false, "dugSource": "kannegieter" }
+    { "name": "Keizersgracht", "dug": 1616, "dugEstimated": false, "dugSource": "kannegieter" },
+    { "name": "Singel", "dug": 1480, "dugEstimated": true, "dugSource": "canals" },
+    { "name": "Reguliersgracht", "dug": 1658, "dugEstimated": true, "dugSource": "reguliersgracht" }
   ],
   "filled": [
     { "name": "Palmgracht", "street": "Palmgracht", "dug": 1612, "dugEstimated": true, "dugSource": "jordaan", "filled": 1895, "filledUntil": 1895, "filledSource": "demping" },
@@ -36,6 +45,26 @@
     { "name": "Rozengracht", "street": "Rozengracht", "dug": 1612, "dugEstimated": true, "dugSource": "jordaan", "filled": 1889, "filledUntil": 1895, "filledSource": "demping" },
     { "name": "Elandsgracht", "street": "Elandsgracht", "dug": 1612, "dugEstimated": true, "dugSource": "jordaan", "filled": 1891, "filledUntil": 1891, "filledSource": "demping" }
   ],
-  "moat": { "name": "Buitensingel", "canal": "Singelgracht", "dug": 1613, "filled": 1870, "width": 60, "source": "wall" },
+  "bent": [
+    { "name": "Nieuwezijds Voorburgwal", "dug": null, "dugEstimated": true, "dugSource": null, "filled": 1884, "filledUntil": 1884, "filledSource": "demping" },
+    { "name": "Nieuwezijds Achterburgwal", "street": "Spuistraat", "dug": null, "dugEstimated": true, "dugSource": null, "filled": 1867, "filledUntil": 1868, "filledSource": "demping" },
+    { "name": "Martelaarsgracht", "dug": null, "dugEstimated": true, "dugSource": null, "filled": 1884, "filledUntil": 1884, "filledSource": "martelaarsgracht" },
+    { "name": "Spui", "dug": null, "dugEstimated": true, "dugSource": null, "filled": 1882, "filledUntil": 1882, "filledSource": "demping" },
+    { "name": "Damrak", "continues": true, "front": 70, "dug": null, "dugEstimated": true, "dugSource": null, "filled": 1883, "filledUntil": 1883, "filledSource": "demping" },
+    { "name": "Rokin", "continues": true, "dug": null, "dugEstimated": true, "dugSource": null, "filled": 1933, "filledUntil": 1937, "filledSource": "demping" },
+    { "name": "Warmoesgracht", "street": "Raadhuisstraat", "between": ["Singel", "Herengracht"], "dug": 1613, "dugEstimated": true, "dugSource": "museum", "filled": 1894, "filledUntil": 1894, "filledSource": "demping" },
+    { "name": "Vijzelgracht", "dug": 1658, "dugEstimated": true, "dugSource": "vijzelgracht", "filled": 1933, "filledUntil": 1933, "filledSource": "vijzelgracht" }
+  ],
+  "land": [
+    { "name": "Stationseiland", "at": [4.9003, 52.3791], "made": 1882, "madeUntil": 1884, "source": "station" }
+  ],
+  "zones": [
+    { "id": "west", "neighbourhoods": ["WK0363AA", "WK0363AB", "WK0363AC"], "until": "Herengracht", "laidOut": 1612, "source": "jordaan" },
+    { "id": "south", "neighbourhoods": ["WK0363AG", "WK0363AH", "WK0363AJ"], "laidOut": 1658, "source": "vijzelgracht", "canals": { "dug": 1658, "dugEstimated": true, "dugSource": "keizersgracht" } }
+  ],
+  "moats": [
+    { "name": "Buitensingel", "canal": "Singelgracht", "zone": "west", "dug": 1613, "filled": 1870, "filledEstimated": false, "width": 60, "source": "wall" },
+    { "name": "Buitensingel", "canal": "Singelgracht", "zone": "south", "dug": 1660, "filled": 1875, "filledEstimated": true, "width": 60, "source": "singelgracht" }
+  ],
   "wall": { "name": "City wall", "street": "Marnixstraat", "built": 1613, "demolishedFrom": 1830, "demolished": 1865, "endsAt": "Leidsegracht", "width": 20, "height": 5, "source": "wall" }
 }

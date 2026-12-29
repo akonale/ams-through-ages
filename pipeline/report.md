@@ -1,21 +1,21 @@
-# Building data report: Jordaan, Amsterdam
+# Building data report: Amsterdam
 
-Written by `pipeline/build.py` on 2026-12-28. Do not edit by hand.
+Written by `pipeline/build.py` on 2026-12-29. Do not edit by hand.
 
 | | |
 |---|---|
-| Buildings | 3639 |
-| Unknown year | 138 |
-| Missing height, set to 9 m | 59 |
-| Missing number of floors | 427 |
-| No registered use | 166 |
-| Oldest and newest year | 1612 and 2026 |
-| Built before the slider starts (1600) | 0 |
-| Middle height | 12.93 m |
-| Lowest and highest | 1.49 m and 30.75 m |
-| File size | 1.6 MB before compression |
+| Buildings | 15488 |
+| Unknown year | 835 |
+| Missing height, set to 9 m | 459 |
+| Missing number of floors | 3630 |
+| No registered use | 1229 |
+| Oldest and newest year | 1300 and 2026 |
+| Built before the slider starts (1600) | 37 |
+| Middle height | 13.83 m |
+| Lowest and highest | 1.2 m and 53.07 m |
+| File size | 7.5 MB before compression |
 
-Left out because they do not stand there: 35 × Pand gesloopt, 13 × Niet gerealiseerd pand, 5 × Bouwvergunning verleend, 2 × Pand ten onrechte opgevoerd.
+Left out because they do not stand there: 310 × Pand gesloopt, 125 × Niet gerealiseerd pand, 34 × Bouwvergunning verleend, 8 × Pand ten onrechte opgevoerd, 1 × Bouw gestart.
 
 ## Most common years
 
@@ -24,16 +24,16 @@ neighbours is probably a guess for a whole group, not a building boom.
 
 | Year | Buildings |
 |---|---|
-| 1905 | 287 |
-| 1934 | 72 |
-| 1890 | 62 |
-| 1886 | 60 |
-| 1889 | 53 |
-| 1935 | 52 |
-| 1933 | 50 |
-| 1989 | 49 |
-| 1939 | 44 |
-| 1888 | 44 |
+| 1905 | 1116 |
+| 1750 | 201 |
+| 1650 | 179 |
+| 1900 | 144 |
+| 1982 | 137 |
+| 1988 | 125 |
+| 1935 | 122 |
+| 1934 | 122 |
+| 1740 | 122 |
+| 1890 | 118 |
 
 ## Buildings per decade
 
@@ -41,45 +41,62 @@ Only buildings that still stand today.
 
 | Decade | Buildings |
 |---|---|
-| 1610s | 9 |
-| 1620s | 18 |
-| 1630s | 5 |
-| 1640s | 17 |
-| 1650s | 32 |
-| 1660s | 9 |
-| 1670s | 5 |
-| 1680s | 8 |
-| 1690s | 2 |
-| 1700s | 14 |
-| 1710s | 15 |
-| 1720s | 24 |
-| 1730s | 18 |
-| 1740s | 19 |
-| 1750s | 41 |
-| 1760s | 18 |
-| 1770s | 14 |
-| 1780s | 14 |
-| 1790s | 13 |
-| 1800s | 13 |
-| 1810s | 21 |
-| 1820s | 35 |
-| 1830s | 50 |
-| 1840s | 77 |
-| 1850s | 104 |
-| 1860s | 164 |
-| 1870s | 254 |
-| 1880s | 375 |
-| 1890s | 272 |
-| 1900s | 445 |
-| 1910s | 153 |
-| 1920s | 107 |
-| 1930s | 352 |
-| 1940s | 38 |
-| 1950s | 31 |
-| 1960s | 22 |
-| 1970s | 64 |
-| 1980s | 282 |
-| 1990s | 213 |
-| 2000s | 77 |
-| 2010s | 43 |
-| 2020s | 14 |
+| 1300s | 1 |
+| 1340s | 2 |
+| 1380s | 1 |
+| 1440s | 1 |
+| 1450s | 1 |
+| 1460s | 2 |
+| 1470s | 1 |
+| 1480s | 2 |
+| 1490s | 1 |
+| 1500s | 3 |
+| 1510s | 2 |
+| 1550s | 5 |
+| 1560s | 5 |
+| 1570s | 3 |
+| 1580s | 4 |
+| 1590s | 3 |
+| 1600s | 26 |
+| 1610s | 81 |
+| 1620s | 136 |
+| 1630s | 87 |
+| 1640s | 94 |
+| 1650s | 229 |
+| 1660s | 164 |
+| 1670s | 254 |
+| 1680s | 239 |
+| 1690s | 217 |
+| 1700s | 229 |
+| 1710s | 332 |
+| 1720s | 464 |
+| 1730s | 491 |
+| 1740s | 438 |
+| 1750s | 493 |
+| 1760s | 384 |
+| 1770s | 296 |
+| 1780s | 220 |
+| 1790s | 191 |
+| 1800s | 243 |
+| 1810s | 194 |
+| 1820s | 208 |
+| 1830s | 193 |
+| 1840s | 217 |
+| 1850s | 344 |
+| 1860s | 428 |
+| 1870s | 617 |
+| 1880s | 800 |
+| 1890s | 667 |
+| 1900s | 1544 |
+| 1910s | 380 |
+| 1920s | 279 |
+| 1930s | 783 |
+| 1940s | 120 |
+| 1950s | 137 |
+| 1960s | 131 |
+| 1970s | 217 |
+| 1980s | 818 |
+| 1990s | 647 |
+| 2000s | 284 |
+| 2010s | 185 |
+| 2020s | 115 |

@@ -2,17 +2,16 @@ import place from '../config/place.json';
 
 export interface PlaceConfig {
   name: string;
-  city: string;
-  /** CBS "wijk" code. The data pipeline keeps the buildings inside it. */
-  neighbourhoodCode: string;
+  /** CBS "wijk" codes. The data pipeline keeps the buildings inside them. */
+  neighbourhoods: string[];
+  /** The ones that also have a street view. */
+  streetView: string[];
   /** west, south, east, north in longitude/latitude */
   bbox: [number, number, number, number];
   /** The zoom follows from the area: the page opens with all of it in view. */
   camera: { pitch: number; bearing: number };
   /** First year on the slider. */
   startYear: number;
-  /** Year its streets and canals were laid out over the fields. */
-  laidOut: number;
   /** Year the first tram rails appeared in the city. */
   firstTram: number;
 }
@@ -36,6 +35,8 @@ export const ADDRESSES_URL = `${import.meta.env.BASE_URL}data/addresses.json`;
 export const PLACES_URL = `${import.meta.env.BASE_URL}data/places.json`;
 export const CANALS_URL = `${import.meta.env.BASE_URL}data/canals.geojson`;
 export const BRIDGES_URL = `${import.meta.env.BASE_URL}data/bridges.json`;
+/** Ground that was farmland until the city grew over it. */
+export const FIELDS_URL = `${import.meta.env.BASE_URL}data/fields.geojson`;
 export const WALL_URL = `${import.meta.env.BASE_URL}data/city-wall.geojson`;
 export const TRAMS_URL = `${import.meta.env.BASE_URL}data/trams.geojson`;
 /** Folder with the real walls and roofs for the map, in squares. */
