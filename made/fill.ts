@@ -60,11 +60,12 @@ function lists(): Record<string, string> {
     links(Object.values(read<Titled>(path).sources).map(({ title, url }) => [title, url]));
   const landmarks = read<Landmark[]>('config/landmarks.json');
   const districts = read<Landmark[]>('config/districts.json');
+  const monuments = read<Landmark[]>('config/monuments.json');
   const events = read<{ year: number; title: string; source: string }[]>('config/events.json');
   return {
     canals: titled('config/canals.json'),
     trams: titled('config/trams.json'),
-    landmarks: links([...landmarks, ...districts].map(({ name, source }) => [name, source])),
+    landmarks: links([...landmarks, ...monuments, ...districts].map(({ name, source }) => [name, source])),
     events: links(events.map(({ year, title, source }) => [`${year}: ${title}`, source])),
   };
 }
