@@ -10,7 +10,7 @@ import { find, svg } from './dom';
 import { landmarkOf } from '../data/landmarks';
 import type { Places } from '../data/places';
 import { drawSilhouette } from './silhouette';
-import type { Shapes } from '../map/shapes';
+import type { ShapeStore } from '../map/shape-store';
 
 /** "Watch it rise" starts this many years earlier, so there is a moment to look. */
 const LEAD_YEARS = 6;
@@ -31,7 +31,7 @@ export function connectCard(
   /** Goes down to the street in front of a place. */
   visit: (lngLat: [number, number]) => void,
   /** Real shapes, for the drawing of a landmark. */
-  shapes: Shapes | null,
+  store: ShapeStore,
   addresses: Promise<Addresses>,
   places: Places,
 ): Card {
@@ -80,10 +80,17 @@ export function connectCard(
     source.href = text.source ?? '';
     source.setAttribute('aria-label', `Source for ${text.title}`);
     replay.hidden = startOf(selected) < timing.startYear;
-    find<SVGSVGElement>('card-drawing').replaceChildren(
-      ...((landmarkOf(id) && shapes && drawSilhouette(shapes, id, eraColor(selected.year))) ||
-        drawBuilding(selected)),
-    );
+    const drawing = find<SVGSVGElement>('card-drawing');
+    drawing.replaceChildren(...drawBuilding(selected));
+    if (landmarkOf(id)) {
+      const color = eraColor(selected.year);
+      store
+        .loadFor(id)
+        .then((shapes) => drawSilhouette(shapes, id, color))
+        // By then another building may have been tapped.
+        .then((real) => real && selected?.id === id && drawing.replaceChildren(...real))
+        .catch((error: unknown) => console.warn('A simple drawing:', error));
+    }
     card.hidden = false;
     card.focus({ preventScroll: true });
     highlight(id);

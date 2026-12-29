@@ -3,9 +3,9 @@
 import unittest
 
 import numpy as np
-from shapely.geometry import Polygon
+from shapely.geometry import Polygon, mapping
 
-from shapes import block, find_windows, pack_surface, to_local, window_rows
+from shapes import block, find_windows, from_local, pack_surface, squares_of, to_local, window_rows
 from street_geometry import BLANK, ROOF, Facade, Surface, cross
 
 
@@ -17,6 +17,19 @@ class Shapes(unittest.TestCase):
         self.assertAlmostEqual(north[1], 111.3, delta=0.5)
         self.assertAlmostEqual(east[0], 68.0, delta=0.5)
         self.assertAlmostEqual(east[1], 0)
+
+    def test_local_metres_go_back_to_the_same_place(self):
+        origin = (4.88, 52.37)
+        there = to_local(np.array([[4.8812, 52.3685]]), origin)[0]
+        lng, lat = from_local(*there, origin)
+        self.assertAlmostEqual(lng, 4.8812, places=8)
+        self.assertAlmostEqual(lat, 52.3685, places=8)
+
+    def test_a_building_on_a_border_is_in_one_square(self):
+        # The Dutch grid line x = 121000 runs through this outline.
+        outline = Polygon([(4.8860, 52.37), (4.8900, 52.37), (4.8900, 52.3702), (4.8860, 52.3702)])
+        feature = {"type": "Feature", "properties": {"id": "a"}, "geometry": mapping(outline)}
+        self.assertEqual([len(found) for found in squares_of([feature]).values()], [1])
 
     def test_block_walls_face_out_whatever_the_outline_direction(self):
         corners = [(0, 0), (10, 0), (10, 5), (0, 5)]

@@ -29,7 +29,8 @@ export const RISE_SECONDS = 1.5;
 export const CLOCK_END = END_YEAR + 7;
 
 export const GROUND_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
-export const BUILDINGS_URL = `${import.meta.env.BASE_URL}data/buildings.geojson`;
+/** Every building, without its real shape. */
+export const OVERVIEW_URL = `${import.meta.env.BASE_URL}data/overview.bin`;
 /** Street address by building id, for the tap card. */
 export const ADDRESSES_URL = `${import.meta.env.BASE_URL}data/addresses.json`;
 /** Names of today's cafés, churches and so on, by building id. */
@@ -38,7 +39,9 @@ export const CANALS_URL = `${import.meta.env.BASE_URL}data/canals.geojson`;
 export const BRIDGES_URL = `${import.meta.env.BASE_URL}data/bridges.json`;
 export const WALL_URL = `${import.meta.env.BASE_URL}data/city-wall.geojson`;
 export const TRAMS_URL = `${import.meta.env.BASE_URL}data/trams.geojson`;
-/** Real walls and roofs for the map. */
-export const SHAPES_URL = `${import.meta.env.BASE_URL}data/shapes.bin`;
+/** Folder with the real walls and roofs for the map, in squares. */
+export const SHAPES_URL = `${import.meta.env.BASE_URL}data/shapes/`;
+/** The same for the landmarks alone, for the view from afar. */
+export const LANDMARK_SHAPES_URL = `${import.meta.env.BASE_URL}data/landmarks.bin`;
 /** Folder with the squares of the street view. */
 export const STREET_URL = `${import.meta.env.BASE_URL}data/street/`;

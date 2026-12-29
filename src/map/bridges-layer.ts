@@ -4,7 +4,9 @@ import type { Pacing } from '../time/pacing';
 import type { Area } from './area';
 import { BRIDGE_STRIDE, buildBridges } from './bridges';
 import { GROUND_COLORS } from './ground-colors';
-import { EARTH_CIRCUMFERENCE, link, toScreen } from './shapes-layer';
+import { toScreen } from './projection';
+import { EARTH_CIRCUMFERENCE } from './shapes';
+import { link } from './shapes-layer';
 
 const LAYER = 'bridges';
 /** The veil lies on the ground, so what stands up must fade by itself: 40% every 40 m. */

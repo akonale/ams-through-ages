@@ -1,16 +1,15 @@
-import {
-  MercatorCoordinate,
-  type CustomLayerInterface,
-  type CustomRenderMethodInput,
-  type Map,
-} from 'maplibre-gl';
-import type { BuildingCollection } from '../data/buildings';
+import type { CustomLayerInterface, CustomRenderMethodInput, Map } from 'maplibre-gl';
+import type { BuildingProps } from '../data/buildings';
+import type { Overview, Square } from '../data/overview';
 import { hash01, riseStartProgress, type RiseTiming } from '../time/rise';
+import { blockShapes } from './blocks';
+import { KEEP, lookAt, type Bounds } from './detail';
+import type { EdgesReply, EdgesRequest } from './edges.worker';
 import { eraColor, UNKNOWN_OPACITY } from './eras';
+import { pixelsPerMetre, toScreen } from './projection';
+import type { ShapeStore } from './shape-store';
 import { buildMesh, STRIDE, type Mesh, type Shapes } from './shapes';
 
-/** The same earth as pipeline/shapes.py. */
-export const EARTH_CIRCUMFERENCE = 2 * Math.PI * 6378137;
 /** Facts per building sit in a small image, this many buildings to a row. */
 const ROW = 64;
 /** East, north and up. From the south-west, like the sun in the street view. */
@@ -19,6 +18,8 @@ const SUN = [-0.55, -0.48, 0.68] as const;
 const PASS = { faces: 0, shadows: 1, ink: 2 };
 /** Before the start of the playback: always stands. */
 const ALWAYS = -1;
+/** Outlines, windows and shadows of a square that just loaded come up this fast. */
+const APPEAR_MS = 500;
 
 const VERTEX = /* glsl */ `#version 300 es
   precision highp float;
@@ -99,6 +100,7 @@ const FRAGMENT = /* glsl */ `#version 300 es
   in vec2 spot;
   flat in vec3 windows; // wall width, height below the roof, rows
   uniform float opacity;
+  uniform float detail; // 0 for a plain block, 1 when the drawing is complete
   uniform highp int pass;
   out vec4 color;
 
@@ -174,11 +176,11 @@ const FRAGMENT = /* glsl */ `#version 300 es
     vec2 opening = vec2(min(0.5, size.x * 0.32), size.y * 0.3);
     // Too small to see: leave them out, so distant walls stay calm.
     float near = 1.0 - smoothstep(0.35, 0.8, max(pixel.x, pixel.y));
-    color = mix(color, FRAME * 0.92, box(p, opening + 0.09, pixel) * near * 0.8);
+    color = mix(color, FRAME * 0.92, box(p, opening + 0.09, pixel) * near * 0.8 * detail);
     float glass = box(p, opening, pixel);
     // The bar in the middle shows only from close by.
     glass *= 1.0 - 0.8 * box(p, vec2(0.03, opening.y), pixel) * (1.0 - smoothstep(0.03, 0.08, pixel.x));
-    return mix(color, GLASS, glass * near * 0.85);
+    return mix(color, GLASS, glass * near * 0.85 * detail);
   }
 
   void main() {
@@ -187,7 +189,7 @@ const FRAGMENT = /* glsl */ `#version 300 es
       return;
     }
     if (pass == ${PASS.ink}) {
-      color = vec4(INK, 1.0) * 0.85 * strength;
+      color = vec4(INK, 1.0) * 0.85 * strength * detail;
       return;
     }
     float lit = smoothstep(0.05, 0.95, sun);
@@ -208,55 +210,63 @@ export interface ShapesLayer {
   simplify(): void;
 }
 
+/** One mesh on the graphics chip. */
+interface Batch {
+  shapes: Shapes;
+  image: WebGLTexture;
+  faces: WebGLVertexArrayObject;
+  shadows: WebGLVertexArrayObject;
+  ink: WebGLVertexArrayObject | null;
+  solidCount: number;
+  mistCount: number;
+  shadowCount: number;
+  inkCount: number;
+  /** Joins the corners in another order, for the outlines that come later. */
+  connect(order: Uint32Array): WebGLVertexArrayObject;
+  remove(): void;
+}
+
+interface Tile {
+  square: Square;
+  buildings: BuildingProps[];
+  bounds: Bounds;
+  /** Plain blocks, for far away and until the real shapes are in. */
+  block: Batch;
+  real: Batch | null;
+  /** When the real shapes were first drawn. */
+  since: number;
+  detailed: boolean;
+  /** Frame in which it was last on the screen. */
+  seen: number;
+}
+
+/** A batch to draw in this frame. */
+interface Shown {
+  batch: Batch;
+  matrix: Float32Array;
+  detail: number;
+}
+
 /**
- * Draws the real shape of every building. When each building rises is worked
- * out on the graphics chip, so a frame costs the same in quiet and busy years.
+ * Draws every building: in its real shape from close by, and as a plain block
+ * from far away. Real shapes load per square when the camera comes near. When
+ * each building rises is worked out on the graphics chip, so a frame costs the
+ * same in quiet and busy years.
  */
 export function createShapesLayer(
   id: string,
   map: Map,
-  shapes: Shapes,
-  data: BuildingCollection,
+  { buildings, squares }: Overview,
+  store: ShapeStore,
+  /** Real shapes of the landmarks, also shown from far away. */
+  landmarks: Shapes | null,
   timing: RiseTiming,
 ): ShapesLayer {
-  const byId = new globalThis.Map(data.features.map((f) => [f.properties.id, f.properties]));
-  const known = shapes.ids.map((id) => byId.get(id));
-  const mesh = buildMesh(shapes, (building) => known[building]?.year == null);
-
-  const rows = Math.ceil(shapes.ids.length / ROW);
-  const facts = new Float32Array(rows * ROW * 4);
-  shapes.ids.forEach((id, index) => {
-    const year = known[index]?.year ?? null;
-    const start = year === null ? ALWAYS : riseStartProgress(id, year, timing);
-    facts.set(
-      [
-        Math.max(ALWAYS, start),
-        shapes.tops[index]! * shapes.stepUp,
-        parseInt(eraColor(year).slice(1), 16),
-        // Neighbours of the same period stay apart when they differ a little.
-        0.92 + 0.16 * hash01(`${id} shade`),
-      ],
-      index * 4,
-    );
-  });
-
   let now = 0;
-  let selected = -1;
+  let selected: string | null = null;
   let simple = false;
   let draw: ((options: CustomRenderMethodInput) => void) | null = null;
-  let drawInk: ((edges: Uint32Array) => void) | null = null;
-  let edges: Uint32Array | null = null;
-
-  // The outlines follow a moment later. Without them the buildings still show.
-  const { corners, surfaces, triangles, stepAcross, stepUp } = shapes;
-  const worker = new Worker(new URL('./edges.worker.ts', import.meta.url), { type: 'module' });
-  worker.onmessage = ({ data }: MessageEvent<Uint32Array>) => {
-    edges = data;
-    drawInk?.(edges);
-    worker.terminate();
-  };
-  worker.onerror = (event) => console.warn('No outlines:', event.message);
-  worker.postMessage([{ corners, surfaces, triangles, stepAcross, stepUp }, mesh.vertices]);
+  let release = () => {};
 
   return {
     layer: {
@@ -264,12 +274,12 @@ export function createShapesLayer(
       type: 'custom',
       renderingMode: '3d',
       onAdd(_, gl) {
-        draw = prepare(gl);
-        if (edges) drawInk?.(edges);
+        release();
+        draw = prepare(gl as WebGL2RenderingContext);
       },
       onRemove() {
+        release();
         draw = null;
-        drawInk = null;
       },
       render(_, options) {
         draw?.(options);
@@ -281,7 +291,7 @@ export function createShapesLayer(
       map.triggerRepaint();
     },
     select(id) {
-      selected = id === null ? -1 : shapes.ids.indexOf(id);
+      selected = id;
       map.triggerRepaint();
     },
     simplify() {
@@ -301,86 +311,144 @@ export function createShapesLayer(
       selected: uniform('selected'),
       facts: uniform('facts'),
       opacity: uniform('opacity'),
+      detail: uniform('detail'),
       pass: uniform('pass'),
       sharpness: uniform('sharpness'),
     };
+    let frame = 0;
+    let stopped = false;
 
-    const vertices = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
-    gl.bufferData(gl.ARRAY_BUFFER, mesh.vertices, gl.STATIC_DRAW);
-    const faces = connect(mesh.indices);
-    const lit = sunlit(mesh);
-    const shadows = connect(lit);
-    let ink: WebGLVertexArrayObject | null = null;
-    let inkCount = 0;
-    drawInk = (edges) => {
-      if (gl.isContextLost()) return;
-      ink = connect(edges);
-      inkCount = edges.length;
+    const tiles = squares.map((square): Tile => {
+      const features = buildings.features.slice(square.first, square.first + square.count);
+      const shapes = blockShapes(features, square.origin, landmarks);
+      const props = features.map(({ properties }) => properties);
+      return {
+        square,
+        buildings: props,
+        bounds: boundsOf(shapes),
+        block: upload(gl, shapes, buildMesh(shapes, isMist(props)), factsOf(shapes, props, timing)),
+        real: null,
+        since: 0,
+        detailed: false,
+        seen: 0,
+      };
+    });
+    const byKey = new globalThis.Map(tiles.map((tile) => [tile.square.key, tile]));
+
+    // Outlines follow a moment after the shapes. Without them the buildings still show.
+    const worker = new Worker(new URL('./edges.worker.ts', import.meta.url), { type: 'module' });
+    worker.onmessage = ({ data: { key, edges } }: MessageEvent<EdgesReply>) => {
+      const real = byKey.get(key)?.real;
+      if (!real || real.ink || gl.isContextLost()) return;
+      real.ink = real.connect(edges);
+      real.inkCount = edges.length;
       map.triggerRepaint();
     };
+    worker.onerror = (event) => console.warn('No outlines:', event.message);
 
-    /** The same corners, joined in the given order. */
-    function connect(order: Uint32Array): WebGLVertexArrayObject {
-      const joined = gl.createVertexArray();
-      gl.bindVertexArray(joined);
-      gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
-      gl.enableVertexAttribArray(0);
-      gl.vertexAttribPointer(0, 3, gl.SHORT, false, STRIDE, 0);
-      gl.enableVertexAttribArray(1);
-      gl.vertexAttribIPointer(1, 1, gl.UNSIGNED_SHORT, STRIDE, 6);
-      gl.enableVertexAttribArray(2);
-      gl.vertexAttribPointer(2, 4, gl.BYTE, true, STRIDE, 8);
-      gl.enableVertexAttribArray(3);
-      gl.vertexAttribPointer(3, 4, gl.SHORT, false, STRIDE, 12);
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
-      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, order, gl.STATIC_DRAW);
-      gl.bindVertexArray(null);
-      return joined;
-    }
-
-    const image = gl.createTexture();
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, image);
-    // The map may have left these on for its own images.
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, ROW, rows, 0, gl.RGBA, gl.FLOAT, facts);
-    for (const side of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) {
-      gl.texParameteri(gl.TEXTURE_2D, side, gl.NEAREST);
-    }
-
-    // Shadows lie on the ground, behind the bridges drawn before. Taking the
-    // darkest of two colours keeps them even where they overlap.
-    const castShadows = () => {
-      gl.uniform1i(at.pass, PASS.shadows);
-      gl.disable(gl.CULL_FACE);
-      gl.depthMask(false);
-      gl.enable(gl.BLEND);
-      gl.blendEquation(gl.MIN);
-      gl.bindVertexArray(shadows);
-      gl.drawElements(gl.TRIANGLES, lit.length, gl.UNSIGNED_INT, 0);
-      gl.bindVertexArray(faces);
-      gl.blendEquation(gl.FUNC_ADD);
-      gl.depthMask(true);
+    release = () => {
+      stopped = true;
+      worker.terminate();
     };
 
+    function load(tile: Tile): void {
+      const { key } = tile.square;
+      store
+        .load(key)
+        .then((shapes) => {
+          if (stopped || tile.real || gl.isContextLost()) return;
+          const mesh = buildMesh(shapes, isMist(tile.buildings));
+          tile.real = upload(gl, shapes, mesh, factsOf(shapes, tile.buildings, timing));
+          tile.since = 0;
+          const { corners, surfaces, triangles, stepAcross, stepUp } = shapes;
+          const input = [{ corners, surfaces, triangles, stepAcross, stepUp }, mesh.vertices] as const;
+          worker.postMessage({ key, input: [...input] } satisfies EdgesRequest);
+        })
+        .catch((error: unknown) => console.warn('Plain blocks for now:', error))
+        // Also the next square in line can start.
+        .finally(() => map.triggerRepaint());
+    }
+
+    /** Decides what each square looks like in this frame, and what to load or drop. */
+    function choose(main: ArrayLike<number>, sharpness: number): Shown[] {
+      const time = performance.now();
+      const wanted: { tile: Tile; urgency: number }[] = [];
+      const shown: Shown[] = [];
+      for (const tile of tiles) {
+        const matrix = toScreen(main, tile.square.origin);
+        const look = lookAt(matrix, tile.bounds, sharpness, tile.detailed);
+        tile.detailed = look.detailed;
+        if (look.urgency > 0) {
+          tile.seen = frame;
+          if (!tile.real) wanted.push({ tile, urgency: look.urgency });
+        }
+        if (!look.visible) continue;
+        if (!tile.real || !tile.detailed) {
+          tile.since = 0;
+          shown.push({ batch: tile.block, matrix, detail: 0 });
+          continue;
+        }
+        tile.since ||= time;
+        const detail = timing.duration === 0 ? 1 : Math.min(1, (time - tile.since) / APPEAR_MS);
+        if (detail < 1) map.triggerRepaint();
+        shown.push({ batch: tile.real, matrix, detail });
+      }
+
+      wanted.sort((a, b) => b.urgency - a.urgency);
+      for (const { tile } of wanted) if (store.canLoad(tile.square.key)) load(tile);
+
+      const held = tiles.filter(({ real }) => real).sort((a, b) => b.seen - a.seen);
+      for (const tile of held.slice(KEEP)) {
+        if (tile.seen === frame) continue;
+        tile.real!.remove();
+        tile.real = null;
+      }
+      return shown;
+    }
+
     return ({ defaultProjectionData, fov }) => {
+      frame++;
+      const distance = map.getContainer().clientHeight / 2 / Math.tan(fov / 2);
+      const sharpness = distance * pixelsPerMetre(map.getZoom(), map.getCenter().lat);
+      const shown = choose(defaultProjectionData.mainMatrix, sharpness);
+
       gl.useProgram(program);
-      gl.bindVertexArray(faces);
       gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, image);
-      gl.uniformMatrix4fv(at.matrix, false, toScreen(defaultProjectionData.mainMatrix, shapes.origin));
-      gl.uniform3f(at.stepSize, shapes.stepAcross, shapes.stepAcross, shapes.stepUp);
       gl.uniform1f(at.now, now);
       gl.uniform1f(at.duration, timing.duration);
-      gl.uniform1i(at.selected, selected);
       gl.uniform1i(at.facts, 0);
+      gl.uniform1f(at.sharpness, sharpness);
+      const each = (
+        list: Shown[],
+        array: 'faces' | 'shadows' | 'ink',
+        paint: (batch: Batch) => void,
+      ) => {
+        for (const { batch, matrix, detail } of list) {
+          const { shapes } = batch;
+          gl.bindTexture(gl.TEXTURE_2D, batch.image);
+          gl.uniformMatrix4fv(at.matrix, false, matrix);
+          gl.uniform3f(at.stepSize, shapes.stepAcross, shapes.stepAcross, shapes.stepUp);
+          gl.uniform1f(at.detail, detail);
+          gl.uniform1i(at.selected, selected === null ? -1 : shapes.ids.indexOf(selected));
+          gl.bindVertexArray(batch[array]);
+          paint(batch);
+        }
+      };
 
-      const distance = map.getContainer().clientHeight / 2 / Math.tan(fov / 2);
-      gl.uniform1f(at.sharpness, distance * pixelsPerMetre(map.getZoom(), shapes.origin[1]));
-
-      if (!simple) castShadows();
+      if (!simple) {
+        // Shadows lie on the ground, behind the bridges drawn before. Taking the
+        // darkest of two colours keeps them even where they overlap.
+        gl.uniform1i(at.pass, PASS.shadows);
+        gl.disable(gl.CULL_FACE);
+        gl.depthMask(false);
+        gl.enable(gl.BLEND);
+        gl.blendEquation(gl.MIN);
+        each(shown, 'shadows', ({ shadowCount }) =>
+          gl.drawElements(gl.TRIANGLES, shadowCount, gl.UNSIGNED_INT, 0),
+        );
+        gl.blendEquation(gl.FUNC_ADD);
+        gl.depthMask(true);
+      }
 
       gl.uniform1i(at.pass, PASS.faces);
       // North is up here and down on the web map, so fronts turn the other way.
@@ -389,29 +457,140 @@ export function createShapesLayer(
       gl.frontFace(gl.CCW);
       gl.disable(gl.BLEND);
       gl.uniform1f(at.opacity, 1);
-      gl.drawElements(gl.TRIANGLES, mesh.solidCount, gl.UNSIGNED_INT, 0);
+      each(shown, 'faces', ({ solidCount }) =>
+        gl.drawElements(gl.TRIANGLES, solidCount, gl.UNSIGNED_INT, 0),
+      );
 
-      const mist = mesh.indices.length - mesh.solidCount;
-      const draw = () => gl.drawElements(gl.TRIANGLES, mist, gl.UNSIGNED_INT, mesh.solidCount * 4);
+      const misty = shown.filter(({ batch }) => batch.mistCount > 0);
+      const drawMist = ({ mistCount, solidCount }: Batch) =>
+        gl.drawElements(gl.TRIANGLES, mistCount, gl.UNSIGNED_INT, solidCount * 4);
       // First only the depth, so walls inside the mist do not add up.
       gl.colorMask(false, false, false, false);
-      draw();
+      each(misty, 'faces', drawMist);
       gl.colorMask(true, true, true, true);
       gl.enable(gl.BLEND);
       gl.depthFunc(gl.LEQUAL);
       gl.uniform1f(at.opacity, UNKNOWN_OPACITY);
-      draw();
+      each(misty, 'faces', drawMist);
 
-      if (ink && !simple) {
+      if (!simple) {
+        const inked = shown.filter(({ batch }) => batch.ink);
         gl.uniform1i(at.pass, PASS.ink);
-        gl.bindVertexArray(ink);
         gl.depthMask(false);
-        gl.drawElements(gl.LINES, inkCount, gl.UNSIGNED_INT, 0);
+        each(inked, 'ink', ({ inkCount }) =>
+          gl.drawElements(gl.LINES, inkCount, gl.UNSIGNED_INT, 0),
+        );
         gl.depthMask(true);
       }
       gl.bindVertexArray(null);
     };
   }
+}
+
+const isMist = (buildings: BuildingProps[]) => (building: number) => buildings[building]!.year === null;
+
+/** What the graphics chip needs to know about each building. */
+function factsOf(shapes: Shapes, buildings: BuildingProps[], timing: RiseTiming): Float32Array {
+  const facts = new Float32Array(Math.ceil(buildings.length / ROW) * ROW * 4);
+  buildings.forEach(({ id, year }, index) => {
+    const start = year === null ? ALWAYS : riseStartProgress(id, year, timing);
+    facts.set(
+      [
+        Math.max(ALWAYS, start),
+        shapes.tops[index]! * shapes.stepUp,
+        parseInt(eraColor(year).slice(1), 16),
+        // Neighbours of the same period stay apart when they differ a little.
+        0.92 + 0.16 * hash01(`${id} shade`),
+      ],
+      index * 4,
+    );
+  });
+  return facts;
+}
+
+/** The room that a square takes up, with its shadows. */
+function boundsOf({ corners, stepAcross, stepUp }: Shapes): Bounds {
+  const count = corners.length / 3;
+  const range = (axis: number) => {
+    const values = corners.subarray(axis * count, (axis + 1) * count);
+    return [values.reduce((a, b) => Math.min(a, b)), values.reduce((a, b) => Math.max(a, b))] as const;
+  };
+  const [west, east] = range(0);
+  const [south, north] = range(1);
+  const top = range(2)[1] * stepUp;
+  return {
+    west: west * stepAcross,
+    south: south * stepAcross,
+    east: east * stepAcross - (SUN[0] / SUN[2]) * top,
+    north: north * stepAcross - (SUN[1] / SUN[2]) * top,
+    top,
+  };
+}
+
+/** Puts a mesh on the graphics chip. */
+function upload(gl: WebGL2RenderingContext, shapes: Shapes, mesh: Mesh, facts: Float32Array): Batch {
+  const vertices = gl.createBuffer();
+  const orders: WebGLBuffer[] = [];
+  const arrays: WebGLVertexArrayObject[] = [];
+  gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
+  gl.bufferData(gl.ARRAY_BUFFER, mesh.vertices, gl.STATIC_DRAW);
+
+  /** The same corners, joined in the given order. */
+  const connect = (order: Uint32Array): WebGLVertexArrayObject => {
+    const joined = gl.createVertexArray();
+    const buffer = gl.createBuffer();
+    arrays.push(joined);
+    orders.push(buffer);
+    gl.bindVertexArray(joined);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.SHORT, false, STRIDE, 0);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribIPointer(1, 1, gl.UNSIGNED_SHORT, STRIDE, 6);
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(2, 4, gl.BYTE, true, STRIDE, 8);
+    gl.enableVertexAttribArray(3);
+    gl.vertexAttribPointer(3, 4, gl.SHORT, false, STRIDE, 12);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, order, gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+    return joined;
+  };
+  const lit = sunlit(mesh);
+  const faces = connect(mesh.indices);
+  const shadows = connect(lit);
+
+  const image = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, image);
+  // The map may have left these on for its own images.
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  const rows = facts.length / 4 / ROW;
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, ROW, rows, 0, gl.RGBA, gl.FLOAT, facts);
+  for (const side of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) {
+    gl.texParameteri(gl.TEXTURE_2D, side, gl.NEAREST);
+  }
+
+  return {
+    // Drawing needs only the measures. The large lists are on the graphics chip now.
+    shapes: { ...shapes, corners: new Int16Array(0), surfaces: new Uint16Array(0), triangles: new Uint16Array(0), facades: new Int16Array(0) },
+    image,
+    faces,
+    shadows,
+    ink: null,
+    solidCount: mesh.solidCount,
+    mistCount: mesh.indices.length - mesh.solidCount,
+    shadowCount: lit.length,
+    inkCount: 0,
+    connect,
+    remove() {
+      for (const array of arrays) gl.deleteVertexArray(array);
+      for (const order of orders) gl.deleteBuffer(order);
+      gl.deleteBuffer(vertices);
+      gl.deleteTexture(image);
+    },
+  };
 }
 
 /** The solid faces that catch the sun. Together they cast the whole shadow. */
@@ -421,25 +600,6 @@ export function sunlit({ vertices, indices, solidCount }: Mesh): Uint32Array {
     const at = all[i - (i % 3)]! * STRIDE + 8;
     return SUN[0] * normals[at]! + SUN[1] * normals[at + 1]! + SUN[2] * normals[at + 2]! > 0;
   });
-}
-
-function pixelsPerMetre(zoom: number, latitude: number): number {
-  return (512 * 2 ** zoom) / (EARTH_CIRCUMFERENCE * Math.cos((latitude * Math.PI) / 180));
-}
-
-/** From metres east, north and up of the origin to the screen. */
-export function toScreen(main: ArrayLike<number>, origin: [number, number]): Float32Array {
-  const { x, y } = MercatorCoordinate.fromLngLat(origin);
-  const metre = 1 / (EARTH_CIRCUMFERENCE * Math.cos((origin[1] * Math.PI) / 180));
-  const result = new Float32Array(16);
-  // In double precision until here: the origin is far too precise for the graphics chip.
-  for (let row = 0; row < 4; row++) {
-    result[row] = main[row]! * metre;
-    result[4 + row] = -main[4 + row]! * metre;
-    result[8 + row] = main[8 + row]! * metre;
-    result[12 + row] = main[row]! * x + main[4 + row]! * y + main[12 + row]!;
-  }
-  return result;
 }
 
 /** Compiles the two halves of a drawing program. */

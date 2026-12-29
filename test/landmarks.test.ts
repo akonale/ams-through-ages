@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import type { BuildingCollection } from '../src/data/buildings';
+import { readOverview } from '../src/data/overview';
 import { LANDMARKS } from '../src/data/landmarks';
-import { highestPoint, readShapes } from '../src/map/shapes';
 import { describeBuilding } from '../src/ui/describe';
+import { readUnzipped } from './read';
 
 const { features } = JSON.parse(
   readFileSync('public/data/buildings.geojson', 'utf8'),
@@ -37,15 +37,19 @@ describe('landmarks', () => {
     });
   });
 
-  it('reach their known height', () => {
-    const file = gunzipSync(readFileSync('public/data/shapes.bin'));
-    const shapes = readShapes(
-      file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer,
-    );
+  it('reach their known height, and have a place for their name', () => {
+    const { buildings, tops, peaks } = readOverview(readUnzipped('overview.bin'), 2026);
     for (const { name, ids, height } of LANDMARKS) {
-      const top = highestPoint(shapes, ids[0]!);
-      expect(top, name).not.toBeNull();
-      if (height) expect(top![2], name).toBeCloseTo(height, 0);
+      const at = buildings.features.findIndex(({ properties }) => properties.id === ids[0]);
+      expect(tops[at], name).toBeGreaterThan(0);
+      if (height) expect(tops[at], name).toBeCloseTo(height, 0);
+      const [lng, lat] = peaks[ids[0]!]!;
+      const corners = buildings.features[at]!.geometry.coordinates.flat(3) as number[];
+      const [lngs, lats] = [0, 1].map((axis) => corners.filter((_, i) => i % 2 === axis));
+      expect(lng, name).toBeGreaterThan(Math.min(...lngs!) - 1e-5);
+      expect(lng, name).toBeLessThan(Math.max(...lngs!) + 1e-5);
+      expect(lat, name).toBeGreaterThan(Math.min(...lats!) - 1e-5);
+      expect(lat, name).toBeLessThan(Math.max(...lats!) + 1e-5);
     }
   });
 });
