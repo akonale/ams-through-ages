@@ -7,8 +7,9 @@ import { pickBuilding } from '../map/selection';
 import type { Street } from '../street/connect';
 import type { Clock } from '../time/clock';
 import { riseStart, riseStartProgress, type RiseTiming } from '../time/rise';
-import { describeBuilding } from './describe';
+import { describeBuilding, type Description } from './describe';
 import { find, svg } from './dom';
+import type { District } from '../data/districts';
 import { landmarkOf } from '../data/landmarks';
 import type { Places } from '../data/places';
 import { drawSilhouette } from './silhouette';
@@ -22,6 +23,8 @@ const LINGER = 2 / PLAY_SECONDS;
 export interface Card {
   /** Shows a building that was tapped at a point on the screen. */
   open(id: string, tap: { x: number; y: number }): void;
+  /** Tells about a part of the city. */
+  openDistrict(district: District, tap: { x: number; y: number }): void;
 }
 
 /** Tap a building to see its details. */
@@ -72,7 +75,7 @@ export function connectCard(
   }
 
   function close(): void {
-    if (!selected && watchedUntil === null) return;
+    if (card.hidden && watchedUntil === null) return;
     unmark();
     hide();
   }
@@ -88,11 +91,7 @@ export function connectCard(
     card.hidden = true;
   }
 
-  function open(id: string, tap: { x: number; y: number }): void {
-    const feature = byId.get(id)!;
-    selected = feature.properties;
-    watchedUntil = null;
-    const text = describeBuilding(selected, places[id]);
+  function write(text: Description): void {
     find('card-title').textContent = text.title;
     showAddress();
     find('card-size').textContent = text.size;
@@ -103,8 +102,16 @@ export function connectCard(
     source.hidden = !text.source;
     source.href = text.source ?? '';
     source.setAttribute('aria-label', `Source for ${text.title}`);
+  }
+
+  function open(id: string, tap: { x: number; y: number }): void {
+    const feature = byId.get(id)!;
+    selected = feature.properties;
+    watchedUntil = null;
+    write(describeBuilding(selected, places[id]));
     replay.hidden = startOf(selected) < timing.startYear;
     const drawing = find<SVGSVGElement>('card-drawing');
+    delete card.dataset.district;
     drawing.replaceChildren(...drawBuilding(selected));
     if (landmarkOf(id)) {
       const color = eraColor(selected.year);
@@ -121,9 +128,24 @@ export function connectCard(
       .reaches(middleOf(id))
       .then((there) => selected?.id === id && (stand.hidden = !there))
       .catch((error: unknown) => console.warn('No street view:', error));
+    highlight(id);
+    reveal(tap);
+  }
+
+  function openDistrict({ name, about, fact, source }: District, tap: { x: number; y: number }): void {
+    selected = null;
+    unmark();
+    write({ title: name, size: about, use: fact, note: '', source });
+    // There is no single building to draw, to watch or to stand in front of.
+    card.dataset.district = '';
+    replay.hidden = true;
+    find('card-street').hidden = true;
+    reveal(tap);
+  }
+
+  function reveal(tap: { x: number; y: number }): void {
     card.hidden = false;
     card.focus({ preventScroll: true });
-    highlight(id);
 
     // Keep the tapped building in view when the card would cover it: move the
     // map up behind a full-width card, or sideways next to a narrow one.
@@ -167,7 +189,7 @@ export function connectCard(
     close();
     street.visit(middle);
   });
-  return { open };
+  return { open, openDistrict };
 }
 
 /** A simple front next to a person of 1.75 m, both to the same scale. */

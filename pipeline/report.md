@@ -10,7 +10,7 @@ Written by `pipeline/build.py` on 2026-12-29. Do not edit by hand.
 | Missing number of floors | 3930 |
 | No registered use | 1345 |
 | Oldest and newest year | 1300 and 2026 |
-| Built before the slider starts (1600) | 37 |
+| Built before the slider starts (1600) | 38 |
 | Middle height | 13.94 m |
 | Lowest and highest | 1.2 m and 78.95 m |
 | File size | 8.0 MB before compression |
@@ -48,7 +48,7 @@ Only buildings that still stand today.
 | 1450s | 1 |
 | 1460s | 2 |
 | 1470s | 1 |
-| 1480s | 2 |
+| 1480s | 3 |
 | 1490s | 1 |
 | 1500s | 3 |
 | 1510s | 2 |
@@ -59,15 +59,15 @@ Only buildings that still stand today.
 | 1590s | 3 |
 | 1600s | 26 |
 | 1610s | 81 |
-| 1620s | 136 |
+| 1620s | 137 |
 | 1630s | 87 |
 | 1640s | 94 |
 | 1650s | 229 |
 | 1660s | 164 |
-| 1670s | 254 |
+| 1670s | 253 |
 | 1680s | 239 |
 | 1690s | 217 |
-| 1700s | 229 |
+| 1700s | 228 |
 | 1710s | 332 |
 | 1720s | 464 |
 | 1730s | 491 |
@@ -83,8 +83,8 @@ Only buildings that still stand today.
 | 1830s | 193 |
 | 1840s | 217 |
 | 1850s | 350 |
-| 1860s | 428 |
-| 1870s | 757 |
+| 1860s | 429 |
+| 1870s | 756 |
 | 1880s | 890 |
 | 1890s | 875 |
 | 1900s | 1802 |

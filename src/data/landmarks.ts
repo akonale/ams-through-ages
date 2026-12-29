@@ -5,6 +5,11 @@ export interface Landmark {
   name: string;
   /** The buildings it consists of. Its name stands above the first one. */
   ids: string[];
+  /**
+   * 1 for the few that stand for the whole city and always have their name on the
+   * map, 2 and 3 for those that show it from closer by.
+   */
+  rank: number;
   /** Metres to the top, when a source gives it. */
   height?: number;
   /** Year from a source, when the building register has another building's year. */

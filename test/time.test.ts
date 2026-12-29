@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { Clock } from '../src/time/clock';
 import { createPacing } from '../src/time/pacing';
 import { riseAmount, riseStart } from '../src/time/rise';
 
@@ -70,5 +71,13 @@ describe('pacing', () => {
   it('gives a busy decade more time than a quiet one', () => {
     const share = (from: number) => pacing.progressAt(from + 10) - pacing.progressAt(from);
     expect(share(1750)).toBeGreaterThan(share(1650) * 2);
+  });
+});
+
+describe('clock', () => {
+  it('opens in the first year and waits for play', () => {
+    const pacing = createPacing([1750, 1890], 1600, 2033);
+    const clock = new Clock({ pacing, startYear: 1600, endYear: 2033, playSeconds: 60 });
+    expect(clock.current).toEqual({ year: 1600, playing: false });
   });
 });
