@@ -4,12 +4,12 @@
     "WK0363AA", "WK0363AB", "WK0363AC", "WK0363AD", "WK0363AE",
     "WK0363AF", "WK0363AG", "WK0363AH", "WK0363AJ"
   ],
+  "streetView": ["WK0363AB"],
   "bbox": [4.8744, 52.3579, 4.9223, 52.3887],
   "camera": {
     "pitch": 58,
     "bearing": -28
   },
   "startYear": 1600,
-  "laidOut": 1612,
   "firstTram": 1875
 }

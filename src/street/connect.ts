@@ -30,12 +30,16 @@ export interface StreetOptions {
 export interface Street {
   /** Stands in front of a place on the map and looks at it. */
   visit(lngLat: Spot): void;
+  /** Whether this place is in the part of the city that has a street view. */
+  reaches(lngLat: Spot): Promise<boolean>;
 }
 
 /** The Jordaan was laid out from 1612. Before that these were meadows. */
 const LAID_OUT = [1610, 1618] as const;
 const FADE_MS = 600;
 const FLY_MS = 1400;
+/** Closer than this, the map shows one part of the city and not all of it. */
+const NEARBY_ZOOM = 15.5;
 /** From here a canal house fits on the screen. */
 const STEP_BACK = 11;
 
@@ -183,9 +187,40 @@ export function connectStreet(map: MapLibreMap, clock: Clock, options: StreetOpt
       if (walking) showName(street, walking.spot());
     });
   });
-  opener.hidden = false;
+  let known: Promise<StreetIndex> | null = null;
+  async function reaches(lngLat: Spot): Promise<boolean> {
+    known ??= loadIndex(dataUrl).catch((error: unknown) => {
+      known = null;
+      throw error;
+    });
+    return hasStreets(await known, lngLat);
+  }
 
-  return { visit: (lngLat) => void enter(lngLat) };
+  // From afar the button flies to the nearest street there is. From close by that
+  // would be a jump to another part of the city, so there it goes away.
+  const offer = async () => {
+    const { lng, lat } = map.getCenter();
+    const near = map.getZoom() >= NEARBY_ZOOM;
+    const there = !near || (await reaches([lng, lat]).catch(() => true));
+    const center = map.getCenter();
+    if (center.lng === lng && center.lat === lat) opener.hidden = !there;
+  };
+  map.on('moveend', () => void offer());
+  void offer();
+
+  return { visit: (lngLat) => void enter(lngLat), reaches };
+}
+
+/** Whether a place lies in one of the squares of the street view. */
+export function hasStreets({ cells, cellSize, toLocal }: StreetIndex, lngLat: Spot): boolean {
+  const [x, y] = createProjection(toLocal).toLocal(lngLat).map((v) => Math.floor(v / cellSize));
+  return cells.some(([column, row]) => column === x && row === y);
+}
+
+async function loadIndex(dataUrl: string): Promise<StreetIndex> {
+  const response = await fetch(`${dataUrl}index.json`);
+  if (!response.ok) throw new Error(`Could not load the streets (${response.status})`);
+  return (await response.json()) as StreetIndex;
 }
 
 async function loadStreet(
@@ -196,14 +231,15 @@ async function loadStreet(
 ): Promise<Loaded> {
   const [{ StreetScene }, index] = await Promise.all([
     import('./scene'),
-    fetch(`${dataUrl}index.json`).then((response) => {
-      if (!response.ok) throw new Error(`Could not load the streets (${response.status})`);
-      return response.json() as Promise<StreetIndex>;
-    }),
+    loadIndex(dataUrl),
   ]);
   const bits = new Uint8Array(await fetchUnzipped(`${dataUrl}walk.bin`));
   const projection = createProjection(index.toLocal);
-  const oldCanals = new OldCanals(canals, projection.toLocal, timing);
+  const oldCanals = new OldCanals(
+    canals && { ...canals, features: canals.features.filter((canal) => isNear(canal, index)) },
+    projection.toLocal,
+    timing,
+  );
   const walk = new WalkMap(bits, index.walk);
   walk.isWater = (spot) => oldCanals.covers(spot);
   return {
@@ -213,6 +249,12 @@ async function loadStreet(
     oldCanals,
     projection,
   };
+}
+
+/** The canals reach further than the streets a visitor can walk in. */
+function isNear({ geometry }: CanalCollection['features'][number], index: StreetIndex): boolean {
+  const parts = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
+  return parts.some(([outline]) => outline!.some((corner) => hasStreets(index, corner as Spot)));
 }
 
 export function pavedAt(year: number): number {

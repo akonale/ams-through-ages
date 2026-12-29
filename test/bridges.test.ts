@@ -17,7 +17,7 @@ describe('bridge data', () => {
       const [a, b] = [run(left), run(right)];
       expect(a[0]! * b[0]! + a[1]! * b[1]!).toBeGreaterThan(0);
       expect(piers.every((at) => at > 0 && at < 1)).toBe(true);
-      expect(from).toBeGreaterThanOrEqual(1612);
+      expect(from).toBeGreaterThanOrEqual(1600);
     }
   });
 });

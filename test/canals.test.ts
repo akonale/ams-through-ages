@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import type { CanalCollection, WallCollection } from '../src/data/canals';
+import type { CanalCollection, FieldCollection, WallCollection } from '../src/data/canals';
 import { createPacing } from '../src/time/pacing';
 import { createPresence } from '../src/time/presence';
 
 const read = (name: string) =>
   JSON.parse(readFileSync(`public/data/${name}.geojson`, 'utf8')) as unknown;
 const canals = (read('canals') as CanalCollection).features.map(({ properties }) => properties);
+const fields = (read('fields') as FieldCollection).features;
 const pacing = createPacing([1650, 1750, 1890, 1891, 1990], 1600, 2033);
 
 describe('presence', () => {
@@ -35,7 +36,7 @@ describe('presence', () => {
 });
 
 describe('canal data', () => {
-  it('has the six filled-in canals of the Jordaan with their years', () => {
+  it('has the filled-in canals with their years', () => {
     const filled = canals.filter(({ kind }) => kind === 'filled');
     expect(Object.fromEntries(filled.map((c) => [c.name, c.filled]))).toEqual({
       Goudsbloemgracht: 1857,
@@ -44,6 +45,15 @@ describe('canal data', () => {
       Elandsgracht: 1891,
       Lindengracht: 1895,
       Palmgracht: 1895,
+      'Nieuwezijds Voorburgwal': 1884,
+      'Nieuwezijds Achterburgwal': 1867,
+      Martelaarsgracht: 1884,
+      Spui: 1882,
+      Damrak: 1883,
+      Rokin: 1933,
+      Warmoesgracht: 1894,
+      Vijzelgracht: 1933,
+      Stationseiland: 1882,
     });
   });
 
@@ -51,9 +61,18 @@ describe('canal data', () => {
     for (const canal of canals) {
       expect(canal.dug === null).toBe(canal.dugSource === null);
       expect(canal.filled === null).toBe(canal.filledSource === null);
-      if (canal.kind === 'filled') expect(canal.widthEstimated).toBe(true);
+      // The station island is measured. The other filled-in water is not.
+      if (canal.kind === 'filled' && canal.line) expect(canal.widthEstimated).toBe(true);
     }
     expect(new Set(canals.map(({ id }) => id)).size).toBe(canals.length);
+  });
+
+  it('has the fields that became the two extensions of the city', () => {
+    expect(fields.map(({ properties }) => properties.laidOut)).toEqual([1612, 1658]);
+    // No canal can be older than the fields it was dug in.
+    const south = canals.filter(({ id, kind }) => id.endsWith('-south') && kind === 'canal');
+    expect(south.length).toBeGreaterThan(2);
+    for (const { dug } of south) expect(dug).toBeGreaterThanOrEqual(1658);
   });
 
   it('has a wall that stood from 1613 until it came down', () => {

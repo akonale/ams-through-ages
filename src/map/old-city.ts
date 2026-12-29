@@ -11,11 +11,10 @@ export const FILLED = 'canals-filled';
 const NAMES = 'canal-names';
 export const WALL = 'city-wall';
 const FIELDS = 'fields';
+/** Meadows, between the colour of the parks and that of the land. */
+const FIELD_COLOR = '#dfe0b4';
 /** Grass on an earth bank. */
 const WALL_COLOR = '#b4bf86';
-const FIELD_OPACITY = 0.75;
-/** Metres around the buildings, so the fields end inside the mist. */
-const FIELD_REACH = 240;
 /** Smaller changes than this cannot be seen. */
 const VISIBLE_CHANGE = 0.01;
 const CREDITS = 'BGT / Kadaster';
@@ -24,6 +23,8 @@ const CREDITS = 'BGT / Kadaster';
 const STREET_TODAY: Record<string, string> = {
   Anjeliersgracht: 'Westerstraat',
   Goudsbloemgracht: 'Willemsstraat',
+  'Nieuwezijds Achterburgwal': 'Spuistraat',
+  Warmoesgracht: 'Raadhuisstraat',
 };
 
 export interface OldCityTiming {
@@ -31,8 +32,6 @@ export interface OldCityTiming {
   startYear: number;
   /** How long a canal takes to appear, as a share of the whole playback. */
   duration: number;
-  /** Year the fields made way for streets. */
-  laidOut: number;
 }
 
 /**
@@ -41,7 +40,7 @@ export interface OldCityTiming {
  */
 export function addOldCity(
   map: Map,
-  { canals, wall, bridges }: OldCity,
+  { canals, wall, bridges, fields }: OldCity,
   area: Area,
   timing: OldCityTiming,
 ): (year: number) => void {
@@ -50,11 +49,6 @@ export function addOldCity(
     'source-layer' in layer &&
     layer.type !== 'symbol' &&
     ['water', 'waterway'].includes(layer['source-layer'] ?? '');
-  // Water covers the roads: the bridges bring their own, and a canal that is now
-  // a street must cover that street.
-  const firstRoad = layers.find(
-    (layer) => 'source-layer' in layer && layer['source-layer'] === 'transportation',
-  )?.id;
   const firstName = layers.find(({ type }) => type === 'symbol')?.id;
   // The ground map only knows today's water, so ours takes its place.
   for (const layer of layers) if (isWater(layer)) map.removeLayer(layer.id);
@@ -67,28 +61,21 @@ export function addOldCity(
     shown: 0,
   });
 
-  map.addSource(FIELDS, {
-    type: 'geojson',
-    promoteId: 'id',
-    data: {
-      type: 'Feature',
-      properties: { id: FIELDS },
-      geometry: { type: 'Polygon', coordinates: [area.outline(FIELD_REACH)] },
-    },
-  });
+  // They lie on top of today's streets, which were not there yet.
+  map.addSource(FIELDS, { type: 'geojson', promoteId: 'id', data: fields });
   map.addLayer(
     {
       id: FIELDS,
       type: 'fill',
       source: FIELDS,
       paint: {
-        'fill-color': GROUND_COLORS.green,
-        'fill-opacity': ['*', FIELD_OPACITY, present],
+        'fill-color': FIELD_COLOR,
+        'fill-opacity': present,
         'fill-opacity-transition': { duration: 0 },
         'fill-antialias': false,
       },
     },
-    firstRoad,
+    firstName,
   );
 
   const water = (source: string, features: OldCity['canals']['features'], before?: string) => {
@@ -177,7 +164,9 @@ export function addOldCity(
   const showBridges = addBridges(map, bridges, area, timing);
 
   const things = [
-    presence(FIELDS, FIELDS, { from: null, goingFrom: timing.laidOut, gone: timing.laidOut }),
+    ...fields.features.map(({ properties: { id, laidOut } }) =>
+      presence(FIELDS, id, { from: null, goingFrom: laidOut, gone: laidOut }),
+    ),
     ...canals.features.flatMap(({ properties: { id, dug, filled, filledUntil, line } }) => {
       const lifetime = { from: dug, goingFrom: filled, gone: filledUntil };
       const canal = presence(filled === null ? TODAY : FILLED, id, lifetime);
@@ -200,9 +189,9 @@ export function addOldCity(
       map.setFeatureState({ source: thing.source, id: thing.id }, { present: now });
     }
     showBridges(progress);
-    showStreetNames(
-      things.filter(({ source, shown }) => source === NAMES && shown > 0).map(({ id }) => id),
-    );
+    const showing = (kind: string) =>
+      things.filter(({ source, shown }) => source === kind && shown > 0).map(({ id }) => id);
+    showStreetNames(showing(NAMES), showing(FIELDS));
   };
 
   function createStreetNames(target: Map, all: LayerSpecification[]) {
@@ -215,18 +204,24 @@ export function addOldCity(
       named.map(({ properties: { id, name } }) => [id, STREET_TODAY[name] ?? name]),
     );
     let last = '';
-    /** A street has no name on the map while it is still a canal. */
-    return (openCanals: string[]) => {
-      const key = openCanals.join();
+    /** A street has no name on the map while it is still a canal or a field. */
+    return (openCanals: string[], openFields: string[]) => {
+      const key = [...openCanals, ...openFields].join();
       if (key === last) return;
       last = key;
       const notWater: ExpressionSpecification = [
         '!',
-        ['in', ['get', 'name'], ['literal', openCanals.map((id) => street.get(id)!)]],
+        [
+          'any',
+          ['in', ['get', 'name'], ['literal', openCanals.map((id) => street.get(id)!)]],
+          ...fields.features
+            .filter(({ properties: { id } }) => openFields.includes(id))
+            .map(({ geometry }): ExpressionSpecification => ['within', geometry]),
+        ],
       ];
       for (const { id, filter } of nameLayers) {
         const both = filter ? (['all', filter, notWater] as ExpressionSpecification) : notWater;
-        target.setFilter(id, openCanals.length ? both : (filter ?? null));
+        target.setFilter(id, key ? both : (filter ?? null));
       }
     };
   }

@@ -33,6 +33,14 @@ export interface WallProps {
   placeEstimated: boolean;
 }
 
+/** Ground outside the city of 1600, until its streets were laid out. */
+export interface FieldProps {
+  id: string;
+  laidOut: number;
+  source: string;
+}
+
+export type FieldCollection = FeatureCollection<Polygon | MultiPolygon, FieldProps>;
 export type CanalCollection = FeatureCollection<Polygon | MultiPolygon, CanalProps>;
 export type WallCollection = FeatureCollection<Polygon | MultiPolygon, WallProps>;
 
@@ -53,6 +61,7 @@ export interface OldCity {
   bridges: Bridge[];
   canals: CanalCollection;
   wall: WallCollection;
+  fields: FieldCollection;
 }
 
 /** The page still works without this, with today's canals, so a failure gives null. */
@@ -60,10 +69,11 @@ export async function loadOldCity(
   canalsUrl: string,
   wallUrl: string,
   bridgesUrl: string,
+  fieldsUrl: string,
 ): Promise<OldCity | null> {
   try {
-    const [canals, wall, bridges] = await Promise.all(
-      [canalsUrl, wallUrl, bridgesUrl].map(async (url) => {
+    const [canals, wall, bridges, fields] = await Promise.all(
+      [canalsUrl, wallUrl, bridgesUrl, fieldsUrl].map(async (url) => {
         const response = await fetch(url);
         if (!response.ok) throw new Error(`Could not load ${url} (${response.status})`);
         return (await response.json()) as unknown;
@@ -73,6 +83,7 @@ export async function loadOldCity(
       canals: canals as CanalCollection,
       wall: wall as WallCollection,
       bridges: bridges as Bridge[],
+      fields: fields as FieldCollection,
     };
   } catch (error) {
     console.warn('Old canals unavailable, showing the canals of today.', error);

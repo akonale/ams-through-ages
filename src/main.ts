@@ -8,6 +8,7 @@ import {
   CANALS_URL,
   CLOCK_END,
   END_YEAR,
+  FIELDS_URL,
   GROUND_STYLE_URL,
   LANDMARK_SHAPES_URL,
   OVERVIEW_URL,
@@ -32,7 +33,7 @@ import { createArea } from './map/area';
 import { addBuildings } from './map/buildings-layer';
 import { createMap } from './map/create-map';
 import { connectDrift } from './map/drift';
-import { createRoadFade } from './map/fade-roads';
+import { createRoadFade, LAYING_OUT } from './map/fade-roads';
 import { loadGround } from './map/ground';
 import { addOldCity } from './map/old-city';
 import { addNames } from './map/names';
@@ -58,19 +59,21 @@ import { connectImmersion } from './ui/immersion';
 import { connectInvitation } from './ui/invitation';
 import { connectMute, readMuted } from './ui/mute';
 
+/** The streets of the old town were there long before the first year. Fields cover the others. */
+const OLD_TOWN = PLACE.startYear - LAYING_OUT;
 /** How far visitors can zoom out: this far at least, and always a little past the opening view. */
 const FAR_ZOOM = 13.5;
 const ROOM_TO_ZOOM_OUT = 0.3;
 
 async function start(): Promise<void> {
   document.title = `${PLACE.name} through time`;
-  document.getElementById('place')!.textContent = `${PLACE.name}, ${PLACE.city}`;
+  document.getElementById('place')!.textContent = PLACE.name;
 
   const [overview, ground, places, oldCity, trams, , landmarkShapes] = await Promise.all([
     loadOverview(OVERVIEW_URL, END_YEAR),
     loadGround(GROUND_STYLE_URL),
     loadPlaces(PLACES_URL),
-    loadOldCity(CANALS_URL, WALL_URL, BRIDGES_URL),
+    loadOldCity(CANALS_URL, WALL_URL, BRIDGES_URL, FIELDS_URL),
     loadTrams(TRAMS_URL),
     document.fonts.load(SIGN_FONT).catch(() => []),
     fetchUnzipped(LANDMARK_SHAPES_URL)
@@ -100,7 +103,7 @@ async function start(): Promise<void> {
     duration: reducedMotion ? 0 : RISE_SECONDS / PLAY_SECONDS,
   };
   const showOldCity = oldCity
-    ? addOldCity(map, oldCity, area, { ...rising, laidOut: PLACE.laidOut })
+    ? addOldCity(map, oldCity, area, rising)
     : () => {};
   if (oldCity) addWaterLines(map);
   const tramLines = trams && addTrams(map, trams, rising);
@@ -108,7 +111,7 @@ async function start(): Promise<void> {
   const view = addBuildings(map, overview, store, landmarkShapes, rising);
   const names = addNames(map, overview, LANDMARKS, places, rising, END_YEAR);
   tramLines?.addSigns();
-  const fadeRoads = createRoadFade(map, { ...PLACE, endYear: END_YEAR, reducedMotion });
+  const fadeRoads = createRoadFade(map, { ...PLACE, laidOut: OLD_TOWN, endYear: END_YEAR, reducedMotion });
   const clock = new Clock({
     pacing,
     startYear: PLACE.startYear,
@@ -174,7 +177,7 @@ async function start(): Promise<void> {
     clock,
     rising,
     view.select,
-    street.visit,
+    street,
     store,
     addresses,
     places,
