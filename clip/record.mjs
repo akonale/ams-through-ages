@@ -6,7 +6,7 @@
  *   npm run clip                       both shapes, into clip/out/
  *   npm run clip -- tall               one shape: tall (4:5) or wide (16:9)
  *   npm run clip -- tall --stills 6    six pictures instead, for a quick look
- *                                      (--from 14 starts at second 14)
+ *                                      (add --from 14 --to 20 for those seconds)
  *
  * Words, camera, length and the names on the map are in clip.json.
  *
@@ -28,10 +28,10 @@ const { shapes, seconds, fps } = SETTINGS;
 const TOTAL = Object.values(seconds).reduce((sum, value) => sum + value, 0);
 
 const args = process.argv.slice(2);
-const stillsAt = args.indexOf('--stills');
-const stills = stillsAt < 0 ? 0 : Number(args[stillsAt + 1]);
-const fromAt = args.indexOf('--from');
-const STILLS_FROM = fromAt < 0 ? 0 : Number(args[fromAt + 1]);
+const option = (name, standard) => (args.includes(name) ? Number(args[args.indexOf(name) + 1]) : standard);
+const stills = option('--stills', 0);
+const stillsFrom = option('--from', 0);
+const stillsTo = option('--to', TOTAL);
 const named = args.filter((arg) => arg in shapes);
 const { chromium } = loadPlaywright();
 
@@ -88,7 +88,7 @@ async function openCamera(name) {
 async function photograph(name) {
   const camera = await openCamera(name);
   for (let i = 0; i < stills; i++) {
-    const time = STILLS_FROM + ((TOTAL - STILLS_FROM) * i) / Math.max(1, stills - 1);
+    const time = stillsFrom + ((stillsTo - stillsFrom) * i) / Math.max(1, stills - 1);
     // Shapes that load for this view have a second to fade in.
     await camera.show(time - 1);
     await camera.show(time);
@@ -444,7 +444,7 @@ async function renderSong({ before, playing, settle, dive, street, rise, after }
     if (properties.year === null) continue;
     const ring = geometry.type === 'Polygon' ? geometry.coordinates[0] : geometry.coordinates[0][0];
     const [east, north] = projection.toLocal(ring[0]);
-    let best = { away: 45, time: 0, pan: 0 };
+    let best = { away: 60, time: 0, pan: 0 };
     for (let time = diveAt; time < restAt; time += 0.05) {
       const spot = window.walkingSpot(time);
       if (!spot) continue;
@@ -461,14 +461,14 @@ async function renderSong({ before, playing, settle, dive, street, rise, after }
       time: diveAt + step * STEP_SECONDS,
       year: properties.year,
       midi: noteFor(properties.id, properties.year, startYear, last) + 12,
-      loudness: loudnessFor(ringArea(ring) * properties.height),
+      loudness: Math.min(1, 1.3 * loudnessFor(ringArea(ring) * properties.height)),
       pan: best.pan,
     };
     const chord = passed.get(step) ?? [];
     if (!chord.some(({ midi }) => midi === note.midi)) passed.set(step, [...chord, note]);
   }
   for (const [step, chord] of passed) {
-    notes.push(...chord.sort((a, b) => b.loudness - a.loudness).slice(0, step % 2 ? 1 : 2));
+    notes.push(...chord.sort((a, b) => b.loudness - a.loudness).slice(0, step % 2 ? 2 : 3));
   }
   // All ages together, to end on.
   for (const [midi, year] of [[38, 1650], [50, 1700], [57, 1750], [62, 1850], [69, 1950], [78, 2000]]) {

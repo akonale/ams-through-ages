@@ -20,9 +20,9 @@
       [4.8927, 52.3731, 4],
       [4.89205, 52.37355, 3],
       [4.8915, 52.3736, 3],
-      [4.89084, 52.37369, 4],
-      [4.89098, 52.374, 7],
-      [4.89128, 52.37438, 14]
+      [4.89088, 52.37367, 4],
+      [4.89105, 52.37399, 7],
+      [4.89136, 52.37437, 14]
     ]
   },
   "shapes": {
@@ -35,7 +35,7 @@
   ],
   "words": {
     "title": "Amsterdam",
-    "subtitle": "Buildings that still stand, each rising in the year it was built",
+    "subtitle": "A journey through time",
     "invitation": "Explore it yourself",
     "address": "akonale.github.io/ams-through-ages",
     "credits": "© OpenStreetMap contributors, OpenMapTiles, OpenFreeMap · © 3DBAG by tudelft3d and 3DGI (CC BY 4.0) · BAG, BGT / Kadaster · CBS"
