@@ -38,6 +38,8 @@ export const BRIDGES_URL = `${import.meta.env.BASE_URL}data/bridges.json`;
 export const FIELDS_URL = `${import.meta.env.BASE_URL}data/fields.geojson`;
 export const WALL_URL = `${import.meta.env.BASE_URL}data/city-wall.geojson`;
 export const TRAMS_URL = `${import.meta.env.BASE_URL}data/trams.json`;
+/** Ships and their routes through the years. */
+export const SHIPS_URL = `${import.meta.env.BASE_URL}data/ships.json`;
 /** Folder with the real walls and roofs for the map, in squares. */
 export const SHAPES_URL = `${import.meta.env.BASE_URL}data/shapes/`;
 /** The same for the landmarks alone, for the view from afar. */
