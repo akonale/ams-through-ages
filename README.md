@@ -66,6 +66,8 @@ Every push to `main` is tested, built and published to GitHub Pages
 | `src/street/walking.ts` | Drag, tap and arrow keys |
 | `src/street/cell.ts`, `geometry.ts` | Read a square of street data and turn it into meshes |
 | `src/ui/` | Timeline, play and mute buttons, tap card, About panel with the credits |
+| `how-it-was-made.html`, `made/` | The page about how the map was made. Its numbers, chart and lists of sources are filled in from the config and data files at build time, so they stay right after a refresh. New kinds of data still need a line in its text |
+| `src/theme.css` | Letters and colours, shared by the map and that page |
 | `src/ui/invitation.ts` | Tells a first-time visitor how to play with the map. Shows once per browser, and again from the About panel |
 
 New parts should use `clock.subscribe()`, which passes the new and

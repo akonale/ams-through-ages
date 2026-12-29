@@ -1,0 +1,196 @@
+@import '../src/theme.css';
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: url('../src/paper.png') 0 0 / 256px var(--panel);
+  font-size: 1.125rem;
+  line-height: 1.5;
+}
+
+main {
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: calc(20px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right))
+    calc(64px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
+}
+
+h1,
+h2 {
+  font-family: var(--display);
+  font-weight: 400;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+h1 {
+  margin: 28px 0 0;
+  font-size: clamp(2.5rem, 9vw, 3.5rem);
+}
+
+h2 {
+  margin: 56px 0 0;
+  font-size: 2rem;
+}
+
+h3 {
+  margin: 28px 0 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+p {
+  margin: 12px 0 0;
+  text-wrap: pretty;
+}
+
+.lead {
+  font-size: 1.3125rem;
+  line-height: 1.4;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 0.15em;
+}
+
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.to-map {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 22px;
+  background: var(--ink);
+  color: var(--sun);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.end {
+  margin-top: 48px;
+}
+
+/* What is known and what is not, side by side where there is room. */
+dl {
+  margin: 20px 0 0;
+  border-top: 1px solid var(--line);
+}
+
+dl > div {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+dt {
+  font-weight: 700;
+}
+
+dd {
+  margin: 2px 0 0;
+}
+
+@media (min-width: 640px) {
+  dl > div {
+    display: grid;
+    grid-template-columns: 11rem 1fr;
+    gap: 20px;
+  }
+
+  dd {
+    margin: 0;
+  }
+}
+
+figure {
+  margin: 24px 0 0;
+}
+
+figure svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+figure path {
+  fill: #b39a78;
+}
+
+figure .peak path {
+  fill: #8c2148;
+}
+
+figure .target {
+  fill: transparent;
+}
+
+figure g:hover path {
+  fill: var(--ink);
+}
+
+figure .ground {
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+
+figure text {
+  fill: var(--ink);
+  font-size: 17px;
+  text-anchor: middle;
+}
+
+/* The chart shrinks with the screen, its letters should not. */
+@media (max-width: 500px) {
+  figure text {
+    font-size: 25px;
+  }
+}
+
+figcaption {
+  margin-top: 8px;
+  color: var(--ink-soft);
+  font-size: 1rem;
+}
+
+ul {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+li {
+  padding: 5px 0;
+  overflow-wrap: anywhere;
+}
+
+li span {
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+}
+
+details {
+  border-bottom: 1px solid var(--line);
+}
+
+details:first-of-type {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+summary {
+  padding: 12px 0;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+details ul {
+  margin: 0 0 16px;
+}
