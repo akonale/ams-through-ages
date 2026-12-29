@@ -1,8 +1,7 @@
 import type { CustomLayerInterface, CustomRenderMethodInput, Map } from 'maplibre-gl';
-import type { BuildingProps } from '../data/buildings';
+import type { BuildingCollection, BuildingProps } from '../data/buildings';
 import type { Overview, Square } from '../data/overview';
 import { hash01, riseStartProgress, type RiseTiming } from '../time/rise';
-import { blockShapes } from './blocks';
 import { KEEP, lookAt, type Bounds } from './detail';
 import type { EdgesReply, EdgesRequest } from './edges.worker';
 import { eraColor, UNKNOWN_OPACITY } from './eras';
@@ -257,9 +256,9 @@ export function createShapesLayer(
   id: string,
   map: Map,
   { buildings, squares }: Overview,
-  store: ShapeStore,
-  /** Real shapes of the landmarks, also shown from far away. */
-  landmarks: Shapes | null,
+  store: Pick<ShapeStore, 'canLoad' | 'load'>,
+  /** Shapes for the view from far away. */
+  fromAfar: (features: BuildingCollection['features'], origin: [number, number]) => Shapes,
   timing: RiseTiming,
 ): ShapesLayer {
   let now = 0;
@@ -320,7 +319,7 @@ export function createShapesLayer(
 
     const tiles = squares.map((square): Tile => {
       const features = buildings.features.slice(square.first, square.first + square.count);
-      const shapes = blockShapes(features, square.origin, landmarks);
+      const shapes = fromAfar(features, square.origin);
       const props = features.map(({ properties }) => properties);
       return {
         square,

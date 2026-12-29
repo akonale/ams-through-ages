@@ -26,10 +26,12 @@ import { loadOldCity } from './data/canals';
 import { EVENTS } from './data/events';
 import { DISTRICTS } from './data/districts';
 import { LANDMARKS } from './data/landmarks';
+import { MONUMENTS } from './data/monuments';
 import { loadOverview } from './data/overview';
 import { loadPlaces } from './data/places';
 import { loadTrams } from './data/trams';
 import { fetchUnzipped } from './data/unzip';
+import AREA from '../config/area.json';
 import { createArea } from './map/area';
 import { addBuildings } from './map/buildings-layer';
 import { createMap } from './map/create-map';
@@ -37,6 +39,7 @@ import { connectDrift } from './map/drift';
 import { createRoadFade, LAYING_OUT } from './map/fade-roads';
 import { loadGround } from './map/ground';
 import { addOldCity } from './map/old-city';
+import { addMonuments } from './map/monuments';
 import { addNames } from './map/names';
 import { freeFrame, wholeArea } from './map/opening-view';
 import { readShapes } from './map/shapes';
@@ -89,7 +92,7 @@ async function start(): Promise<void> {
   connectAbout();
   if (!ground.real) showNotice('The street map could not be loaded');
 
-  const area = createArea(buildings);
+  const area = createArea(AREA);
   const map = await createMap(document.getElementById('map')!, ground.style, PLACE, area);
 
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -110,7 +113,9 @@ async function start(): Promise<void> {
   const tramLines = trams && addTrams(map, trams, rising);
   addVeil(map, area);
   const view = addBuildings(map, overview, store, landmarkShapes, rising);
-  const names = addNames(map, overview, LANDMARKS, DISTRICTS, places, rising, END_YEAR);
+  const monuments = addMonuments(map, MONUMENTS, rising);
+  const known = [...DISTRICTS, ...MONUMENTS];
+  const names = addNames(map, overview, LANDMARKS, known, places, rising, END_YEAR);
   tramLines?.addSigns();
   const fadeRoads = createRoadFade(map, { ...PLACE, laidOut: OLD_TOWN, endYear: END_YEAR, reducedMotion });
   const clock = new Clock({
@@ -124,6 +129,7 @@ async function start(): Promise<void> {
   const showMap = () => {
     if (mapCovered) return;
     view.show(clock.current.year);
+    monuments.show(clock.current.year);
     names.show(clock.current.year);
     showOldCity(clock.current.year);
     tramLines?.show(clock.current.year);
@@ -167,17 +173,26 @@ async function start(): Promise<void> {
   if (!reducedMotion) connectDrift(map, clock, () => mapCovered);
   // Nothing waits for the addresses: the card shows them once they are in.
   const addresses = loadAddresses(ADDRESSES_URL);
+  const simplify = () => {
+    view.simplify();
+    monuments.simplify();
+  };
   keepSteady(
     clock,
-    [() => map.setPixelRatio(Math.max(1, map.getPixelRatio() * 0.65)), view.simplify],
+    [() => map.setPixelRatio(Math.max(1, map.getPixelRatio() * 0.65)), simplify],
     () => mapCovered,
   );
+  const highlight = (id: string | null) => {
+    view.select(id);
+    monuments.select(id);
+  };
   const card = connectCard(
     map,
     buildings,
     clock,
     rising,
-    view.select,
+    highlight,
+    monuments.pick,
     street,
     store,
     addresses,

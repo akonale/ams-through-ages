@@ -58,7 +58,7 @@ export function freeFrame(width: number, height: number, dock: number, panel: Bo
  */
 export function wholeArea(map: Map, area: Area, bearing: number, frame: Box): View | null {
   if (frame.right <= frame.left || frame.bottom <= frame.top) return null;
-  const outline = area.outline(0);
+  const outline = area.edges[0]!;
   const before = { center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing() };
 
   let best: View | null = null;

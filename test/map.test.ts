@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { BuildingCollection } from '../src/data/buildings';
+import AREA from '../config/area.json';
 import { createArea } from '../src/map/area';
 import { roadVisibility, scaleOpacity } from '../src/map/fade-roads';
 
@@ -23,35 +25,42 @@ describe('road fade', () => {
 });
 
 describe('area', () => {
-  // A diamond, so the corners of its bounding box are outside it.
+  // A square with a bite out of its east side, so part of its bounding box is outside it.
   const area = createArea({
-    type: 'FeatureCollection',
-    features: [
-      {
-        type: 'Feature',
-        geometry: {
-          type: 'Polygon',
-          coordinates: [[[4.88, 52.37], [4.89, 52.38], [4.88, 52.39], [4.87, 52.38], [4.88, 52.37]]],
-        },
-      },
-    ],
-  } as unknown as BuildingCollection);
+    '40': [[4.86, 52.36], [4.9, 52.36], [4.9, 52.4], [4.86, 52.4], [4.86, 52.36]],
+    '0': [[4.87, 52.37], [4.89, 52.37], [4.88, 52.38], [4.89, 52.39], [4.87, 52.39], [4.87, 52.37]],
+  });
 
   it('leaves a place among the buildings alone', () => {
-    expect(area.nearest([4.881, 52.381])).toEqual([4.881, 52.381]);
+    expect(area.nearest([4.876, 52.381])).toEqual([4.876, 52.381]);
   });
 
-  it('pulls a place outside back to the edge, corners included', () => {
-    const far = area.nearest([4.95, 52.38]);
-    expect(far[0]).toBeCloseTo(4.89, 6);
+  it('leaves a place next to a dent alone', () => {
+    expect(area.nearest([4.888, 52.3705])).toEqual([4.888, 52.3705]);
+  });
+
+  it('pulls a place outside back to the edge, dents included', () => {
+    const far = area.nearest([4.86, 52.38]);
+    expect(far[0]).toBeCloseTo(4.87, 6);
     expect(far[1]).toBeCloseTo(52.38, 6);
-    const corner = area.nearest([4.889, 52.389]);
-    expect(Math.abs(corner[0] - 4.88) / 0.01 + Math.abs(corner[1] - 52.38) / 0.01).toBeCloseTo(1, 6);
+    const [lng, lat] = area.nearest([4.8875, 52.381]);
+    expect(Math.abs(lng - 4.88) / 0.01).toBeCloseTo(Math.abs(lat - 52.38) / 0.01, 5);
   });
 
-  it('gives a wider closed outline', () => {
-    const ring = area.outline(100);
-    expect(ring[0]).toEqual(ring.at(-1));
-    expect(Math.max(...ring.map(([, lat]) => lat))).toBeCloseTo(52.39 + 100 / 111_320, 5);
+  it('starts with the edge itself, whatever the order in the file', () => {
+    expect(area.edges[0]![0]).toEqual([4.87, 52.37]);
+    expect(area.edges).toHaveLength(2);
+  });
+
+  it('has every building of the map inside the edge that was written for it', () => {
+    const real = createArea(AREA);
+    const buildings = JSON.parse(readFileSync('public/data/buildings.geojson', 'utf8')) as BuildingCollection;
+    const outside = buildings.features.filter(({ geometry }) => {
+      const ring = geometry.type === 'Polygon' ? geometry.coordinates[0]! : geometry.coordinates[0]![0]!;
+      const [lng, lat] = ring[0] as [number, number];
+      const [x, y] = real.nearest([lng, lat]);
+      return Math.hypot((x - lng) * 68_000, (y - lat) * 111_320) > 5;
+    });
+    expect(outside).toEqual([]);
   });
 });

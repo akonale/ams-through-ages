@@ -1,6 +1,7 @@
 import type { Map } from 'maplibre-gl';
 import { landmarkOf, type Landmark } from '../data/landmarks';
 import type { District } from '../data/districts';
+import { isMonument } from '../data/monuments';
 import type { Overview } from '../data/overview';
 import type { Places } from '../data/places';
 import { riseAtProgress, riseStartProgress, type RiseTiming } from '../time/rise';
@@ -133,12 +134,19 @@ export function addNames(
     ];
   });
   const districtNames = districts.map((district) =>
-    createMark(district.name, 'district', district, {
-      rank: district.rank,
-      origin: district.at,
-      top: 0,
-      start: timing.pacing.progressAt(district.from),
-    }),
+    isMonument(district)
+      ? createMark(district.name, '', district, {
+          rank: district.rank,
+          origin: district.at,
+          top: district.height,
+          start: riseStartProgress(district.name, district.from, timing),
+        })
+      : createMark(district.name, 'district', district, {
+          rank: district.rank,
+          origin: district.at,
+          top: 0,
+          start: district.from <= timing.startYear ? -Infinity : timing.pacing.progressAt(district.from),
+        }),
   );
   // The first to claim a spot keeps it. In a rank, districts go before buildings.
   const names = [...districtNames, ...buildingNames].sort((a, b) => a.rank - b.rank);
