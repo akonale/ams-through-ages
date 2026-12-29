@@ -24,7 +24,7 @@
   },
   "ships": [
     { "type": "threemaster", "route": "ij-north", "from": 1600, "until": 1876, "source": "fluyt", "estimated": true },
-    { "type": "tjalk", "route": "ij-south", "from": 1600, "until": 1910, "source": "tjalk", "estimated": true },
+    { "type": "tjalk", "route": "ij-south", "from": 1600, "until": 1910, "start": 0.55, "source": "tjalk", "estimated": true },
     { "type": "tjalk", "route": "harbour", "from": 1600, "until": 1882, "source": "station", "estimated": false },
     { "type": "paddler", "route": "ij-south", "from": 1826, "until": 1885, "start": 0.5, "source": "steam", "estimated": true },
     { "type": "steamer", "route": "ij-north", "from": 1876, "until": 1950, "source": "port", "estimated": true },

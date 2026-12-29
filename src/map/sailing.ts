@@ -100,8 +100,8 @@ function voyage(
 }
 
 /** Pixels that a ship should measure at least, as long as it fits in its water. */
-const READABLE = { open: 30, canal: 13 };
-const LARGEST = { open: 6, canal: 2.6 };
+const READABLE = { open: 22, canal: 13 };
+const LARGEST = { open: 4.5, canal: 2.6 };
 /** Share of the room to the bank that half a ship may take. */
 const ROOM_SHARE = 0.75;
 
