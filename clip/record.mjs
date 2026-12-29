@@ -6,7 +6,7 @@
  *   npm run clip                       both shapes, into clip/out/
  *   npm run clip -- tall               one shape: tall (4:5) or wide (16:9)
  *   npm run clip -- tall --stills 6    six pictures instead, for a quick look
- *                                      (add --from 14 --to 20 for those seconds)
+ *                                      (add --from 9 --to 15 for those seconds)
  *
  * Words, camera, length and the names on the map are in clip.json.
  *
