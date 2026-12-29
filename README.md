@@ -29,6 +29,7 @@ Every push to `main` is tested, built and published to GitHub Pages
 | `config/landmarks.json` | The landmarks: name, building ids, a fact, and the page that confirms it |
 | `config/districts.json` | Squares and parts of the city that have a name on the map but no building of their own, such as Dam Square |
 | `config/monuments.json` | Monuments that are not in the building register, with their shape |
+| `public/link-preview.jpg` | The image that chats and feeds show for a shared link. The tags for it, with the full address of the site, are at the top of both HTML pages |
 | `src/config.ts` | Other settings: play time, rise time, addresses |
 | `public/data/buildings.geojson` | The buildings, in the format below. The pipeline and the tests read it, the page does not |
 | `public/data/overview.bin` | The same buildings in a compact form, which the page loads first |
