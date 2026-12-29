@@ -25,8 +25,10 @@ import type { RiseTiming } from '../time/rise';
 import { fetchUnzipped } from '../data/unzip';
 import { readCell, type Cell, type StreetBuilding } from './cell';
 import { buildCanal, openToCanals, type CanalMesh } from './canal-meshes';
+import { pavedAt } from './laid-out';
+import { findViewpoint } from './viewpoint';
 import { isInside, type OldCanal, type OldCanals } from './old-canals';
-import { buildEdges, buildGround, buildHouses, LEVEL, startOf } from './geometry';
+import { buildEdges, buildGround, buildHouses, LEVEL, markLaidOut, startOf } from './geometry';
 import {
   createEdgeMaterial,
   createGroundMaterial,
@@ -40,7 +42,7 @@ import {
   SUN,
 } from './materials';
 import { createTreeGeometry, createTreeTexture, plantTrees } from './trees';
-import type { Spot, StreetIndex } from './walk-map';
+import type { Spot, StreetIndex, WalkMap } from './walk-map';
 
 export const EYE_HEIGHT = 1.7;
 /** Squares are loaded a little beyond where the mist hides everything. */
@@ -68,6 +70,8 @@ interface LoadedCell {
   trees: Mesh[];
   streetTrees: { canal: OldCanal; meshes: Mesh[] }[];
   cell: Cell;
+  /** Year its streets were laid out, 0 when they were always there. */
+  laid: number;
 }
 
 /** From sharp to light. A slow phone moves down until it runs smoothly. */
@@ -121,9 +125,11 @@ export class StreetScene {
     private readonly timing: RiseTiming,
     private readonly currentYear: number,
     private readonly oldCanals: OldCanals,
+    private readonly laidOut: (spot: Spot) => number,
   ) {
     this.available = new Set(index.cells.map((cell) => cell.join('-')));
-    this.renderer = new WebGLRenderer({ antialias: true,
+    this.renderer = new WebGLRenderer({
+      antialias: true,
       // Marks where the ground opens for canals that are streets today.
       stencil: true,
       powerPreference: 'high-performance',
@@ -193,11 +199,11 @@ export class StreetScene {
     void this.loadAround(view.spot);
   }
 
-  showTime(progress: number, paved: number): void {
-    if (this.shownTime && shared.now.value === progress && shared.paved.value === paved) return;
+  showTime(progress: number, year: number): void {
+    if (this.shownTime && shared.now.value === progress && shared.year.value === year) return;
     this.shownTime = true;
     shared.now.value = progress;
-    shared.paved.value = paved;
+    shared.year.value = year;
     this.canals.forEach(({ show }, i) => show(this.oldCanals.canals[i]!.at(progress)));
     for (const cell of this.loadedCells()) this.showTrees(cell);
     this.needsFrame = true;
@@ -222,24 +228,100 @@ export class StreetScene {
       new Vector3(),
     );
     const groundDistance = ground?.distanceTo(this.camera.position) ?? Infinity;
+    const building = this.firstBuilding(groundDistance);
+    if (building) return { building };
+    return ground && groundDistance < 120 ? { spot: [ground.x, -ground.z] } : null;
+  }
+
+  /** The first building that the ray hits, among those that stand by now. */
+  private firstBuilding(reach: number, wanted?: string): StreetBuilding | null {
+    this.raycaster.far = Math.min(reach, MIST_END);
     const loaded = this.loadedCells();
     const hits = this.raycaster.intersectObjects(
       loaded.flatMap(({ houses }) => houses ?? []),
       false,
     );
-    for (const { object, face, distance } of hits) {
-      if (distance > groundDistance) break;
+    for (const { object, face } of hits) {
       const { cell } = loaded.find(({ houses }) => houses === object)!;
       const number = (object as Mesh<BufferGeometry>).geometry.getAttribute('look').getW(face!.a);
       const building = cell.buildings[number]!;
-      if (startOf(building, this.timing) <= shared.now.value) return { building };
+      if (building.id === wanted || startOf(building, this.timing) <= shared.now.value) {
+        return building;
+      }
     }
-    return ground && groundDistance < 120 ? { spot: [ground.x, -ground.z] } : null;
+    return null;
+  }
+
+  /** Where to stand for a good view of one building. Its square has to be loaded. */
+  viewOf(id: string, walk: WalkMap): View | null {
+    const home = this.loadedCells().find(({ cell }) => cell.buildings.some((b) => b.id === id));
+    if (!home?.houses) return null;
+    const number = home.cell.buildings.findIndex((b) => b.id === id);
+    const position = home.houses.geometry.getAttribute('position');
+    const look = home.houses.geometry.getAttribute('look');
+    const corners: Spot[] = [];
+    for (let i = 0; i < look.count; i++) {
+      if (look.getW(i) !== number || look.getX(i) < 0 || position.getY(i) > 1) continue;
+      corners.push([
+        home.group.position.x + position.getX(i),
+        -home.group.position.z - position.getZ(i),
+      ]);
+    }
+    if (corners.length === 0) return null;
+    const middle: Spot = [0, 1].map((axis) => {
+      const along = corners.map((corner) => corner[axis]!);
+      return (Math.min(...along) + Math.max(...along)) / 2;
+    }) as Spot;
+    const { top } = home.cell.buildings[number]!;
+
+    const trees = this.loadedCells().flatMap(({ cell, group }) =>
+      Array.from({ length: cell.trees.length / 2 }, (_, i): Spot => [
+        group.position.x + cell.trees[i * 2]! / 100,
+        -group.position.z + cell.trees[i * 2 + 1]! / 100,
+      ]),
+    );
+    const eye = new Vector3();
+    const aim = new Vector3();
+    return findViewpoint({ corners, middle, top }, walk, {
+      visible: ([east, north]) => {
+        eye.set(east, EYE_HEIGHT, -north);
+        const away = Math.hypot(middle[0] - east, middle[1] - north) || 1;
+        // To the left and right of the middle, seen from here.
+        const side: Spot = [(middle[1] - north) / away, -(middle[0] - east) / away];
+        const wide = Math.max(
+          ...corners.map(([x, y]) => (x - middle[0]) * side[0] + (y - middle[1]) * side[1]),
+        );
+        const points = [
+          [0, 0.4],
+          [0, 0.75],
+          [-0.6, 0.35],
+          [0.6, 0.35],
+        ] as const;
+        const seen = points.filter(([across, up]) => {
+          aim.set(
+            middle[0] + side[0] * wide * across,
+            Math.max(2, top * up),
+            -(middle[1] + side[1] * wide * across),
+          );
+          this.raycaster.set(eye, aim.sub(eye).normalize());
+          return this.firstBuilding(MIST_END, id)?.id === id;
+        });
+        return seen.length / points.length;
+      },
+      treesBetween: (from, to) => {
+        const length = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1;
+        const [dx, dy] = [(to[0] - from[0]) / length, (to[1] - from[1]) / length];
+        return trees.filter(([x, y]) => {
+          const along = (x - from[0]) * dx + (y - from[1]) * dy;
+          return along > 0 && along < length && Math.abs((x - from[0]) * dy - (y - from[1]) * dx) < 2.5;
+        }).length;
+      },
+    });
   }
 
   /** Waits until the squares right around a place are there. */
-  async ready(spot: Spot): Promise<void> {
-    await this.loadAround(spot, 60);
+  async ready(spot: Spot, reach = 60): Promise<void> {
+    await this.loadAround(spot, reach);
   }
 
   /** Draws when something changed. Moving water always asks for a next frame. */
@@ -328,6 +410,11 @@ export class StreetScene {
     const [column, row] = key.split('-').map(Number) as Spot;
     const group = new Group();
     group.position.set(column * this.index.cellSize, 0, -row * this.index.cellSize);
+    const middle: Spot = [
+      (column + 0.5) * this.index.cellSize,
+      (row + 0.5) * this.index.cellSize,
+    ];
+    const laid = this.laidOut(middle);
     const { house, houseShadow, street, edge, kerb, water, leaf } = this.materials;
 
     const houseGeometry = buildHouses(cell, this.timing);
@@ -338,7 +425,7 @@ export class StreetScene {
       group.add(houses);
     }
     const flat = buildGround(cell);
-    const land = new Mesh(flat.land, street);
+    const land = new Mesh(markLaidOut(flat.land, laid), street);
     land.receiveShadow = true;
     group.add(land);
     const pool = flat.water && new Mesh(flat.water, water);
@@ -348,7 +435,7 @@ export class StreetScene {
       [buildEdges(cell, ['quay', 'rail']), edge],
     ] as const) {
       if (!geometry) continue;
-      const mesh = new Mesh(geometry, material);
+      const mesh = new Mesh(markLaidOut(geometry, laid), material);
       mesh.receiveShadow = true;
       group.add(mesh);
     }
@@ -366,7 +453,7 @@ export class StreetScene {
       .filter(({ meshes }) => meshes.length > 0);
     this.scene.add(group);
     group.updateMatrixWorld(true);
-    const loaded = { group, houses, water: pool, trees, streetTrees, cell };
+    const loaded = { group, houses, water: pool, trees, streetTrees, cell, laid };
     this.showTrees(loaded);
     return loaded;
   }
@@ -382,11 +469,15 @@ export class StreetScene {
     return new Int16Array(found);
   }
 
-  /** Trees grow with the streets. Their shadows would not, so those wait. */
-  private showTrees({ trees, streetTrees }: LoadedCell): void {
+  /** Trees grow with the streets. */
+  private showTrees({ trees, streetTrees, laid }: LoadedCell): void {
+    const paved = pavedAt(shared.year.value, laid);
     for (const mesh of [...trees, ...streetTrees.flatMap(({ meshes }) => meshes)]) {
-      mesh.visible = shared.paved.value > 0.5;
-      mesh.castShadow = shared.paved.value === 1;
+      mesh.visible = paved > 0.5;
+      mesh.scale.setScalar(1);
+      mesh.scale.y = Math.max(0.01, paved * 2 - 1);
+      mesh.updateMatrixWorld(true);
+      mesh.castShadow = true;
     }
     // Today's trees in the middle of a filled-in canal wait until it is gone.
     for (const { canal, meshes } of streetTrees) {

@@ -134,6 +134,7 @@ async function start(): Promise<void> {
   const street = connectStreet(map, clock, {
     dataUrl: STREET_URL,
     canals: oldCity?.canals ?? null,
+    fields: oldCity?.fields ?? null,
     places,
     timing: rising,
     currentYear: END_YEAR,

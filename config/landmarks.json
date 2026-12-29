@@ -3,6 +3,7 @@
     "name": "Westerkerk",
     "ids": ["0363100012174221"],
     "rank": 1,
+    "windows": "church",
     "height": 87,
     "fact": "Its tower, finished a few years after the church, is the tallest church tower in Amsterdam. Rembrandt was buried here in 1669.",
     "source": "https://en.wikipedia.org/wiki/Westerkerk",
@@ -12,6 +13,7 @@
     "name": "Centraal Station",
     "ids": ["0363100012185598"],
     "rank": 1,
+    "windows": "grand",
     "fact": "Built on islands made for it in the IJ. It stands on 8,687 wooden piles.",
     "source": "https://en.wikipedia.org/wiki/Amsterdam_Centraal_station"
   },
@@ -19,6 +21,7 @@
     "name": "Royal Palace",
     "ids": ["0363100012167579"],
     "rank": 1,
+    "windows": "grand",
     "fact": "Opened as the city hall in 1655, on 13,659 wooden piles. Louis Bonaparte later made it a palace.",
     "source": "https://en.wikipedia.org/wiki/Royal_Palace_of_Amsterdam"
   },
@@ -26,6 +29,7 @@
     "name": "Noorderkerk",
     "ids": ["0363100012177304"],
     "rank": 1,
+    "windows": "church",
     "fact": "Built between 1620 and 1623 for the ordinary people of the growing Jordaan, in the shape of a cross with four equal arms.",
     "source": "https://en.wikipedia.org/wiki/Noorderkerk"
   },
@@ -40,6 +44,7 @@
     "name": "Carré",
     "ids": ["0363100012165489"],
     "rank": 1,
+    "windows": "grand",
     "fact": "Built by the circus director Oscar Carré for his winter circus. It is a theatre today.",
     "source": "https://en.wikipedia.org/wiki/Royal_Theater_Carré"
   },
@@ -47,6 +52,7 @@
     "name": "Oude Kerk",
     "ids": ["0363100012178469"],
     "rank": 1,
+    "windows": "church",
     "fact": "The oldest building in Amsterdam. The bishop of Utrecht consecrated the church in 1306.",
     "source": "https://en.wikipedia.org/wiki/Oude_Kerk,_Amsterdam"
   },
@@ -61,6 +67,7 @@
     "name": "Zuiderkerk",
     "ids": ["0363100012171559"],
     "rank": 2,
+    "windows": "church",
     "fact": "Designed by Hendrick de Keyser, who was buried here in 1621. The tower was finished in 1614.",
     "source": "https://en.wikipedia.org/wiki/Zuiderkerk"
   },
@@ -68,6 +75,7 @@
     "name": "Portuguese Synagogue",
     "ids": ["0363100012170255"],
     "rank": 2,
+    "windows": "church",
     "fact": "It has no electric light in the main hall. A thousand candles light it instead.",
     "source": "https://en.wikipedia.org/wiki/Portuguese_Synagogue_(Amsterdam)"
   },
@@ -93,6 +101,7 @@
     "name": "H'ART Museum",
     "ids": ["0363100012165553"],
     "rank": 2,
+    "windows": "grand",
     "fact": "Built as a home for 400 old women. The last residents left in 2007 and it became a museum.",
     "source": "https://en.wikipedia.org/wiki/Amstelhof"
   },
@@ -114,6 +123,7 @@
     "name": "Paradiso",
     "ids": ["0363100012169473"],
     "rank": 2,
+    "windows": "grand",
     "fact": "Built as a church for the Free Congregation. It has been a music venue since 1968.",
     "source": "https://en.wikipedia.org/wiki/Paradiso_(Amsterdam)"
   },
@@ -121,6 +131,7 @@
     "name": "St Nicholas Basilica",
     "ids": ["0363100012165691"],
     "rank": 2,
+    "windows": "church",
     "year": 1887,
     "yearNote": "The building register says 1875, but the church was built from 1884 to 1887.",
     "fact": "Dedicated to Saint Nicholas, the patron of the city.",
@@ -138,6 +149,7 @@
     "name": "Nieuwe Kerk",
     "ids": ["0363100012169079"],
     "rank": 2,
+    "windows": "church",
     "fact": "Dutch kings and queens are inaugurated here, most recently Willem-Alexander in 2013.",
     "source": "https://en.wikipedia.org/wiki/Nieuwe_Kerk,_Amsterdam"
   },
@@ -145,6 +157,7 @@
     "name": "Beurs van Berlage",
     "ids": ["0363100012171966"],
     "rank": 2,
+    "windows": "grand",
     "fact": "Built as an exchange for grain, goods and shares. Today it holds concerts and exhibitions.",
     "source": "https://en.wikipedia.org/wiki/Beurs_van_Berlage"
   },
@@ -152,6 +165,7 @@
     "name": "Tuschinski",
     "ids": ["0363100012168188"],
     "rank": 2,
+    "windows": "grand",
     "year": 1921,
     "yearNote": "The building register says 1922, but it opened on 28 October 1921.",
     "fact": "A cinema by Abraham Tuschinski, who was murdered by the Nazis in 1942.",
@@ -161,6 +175,7 @@
     "name": "Stadsschouwburg",
     "ids": ["0363100012168738"],
     "rank": 2,
+    "windows": "grand",
     "fact": "The city theatre. The one that stood here before burned down in 1890.",
     "source": "https://en.wikipedia.org/wiki/Stadsschouwburg_(Amsterdam)"
   },
@@ -177,6 +192,7 @@
     "name": "Posthoornkerk",
     "ids": ["0363100012167529"],
     "rank": 2,
+    "windows": "church",
     "year": 1863,
     "yearNote": "The building register says 1673, but the first part was built from 1860 to 1863.",
     "fact": "A church by Pierre Cuypers. Its front with two towers followed in 1889. Services ended in 1963.",
@@ -195,6 +211,7 @@
     "name": "De Krijtberg",
     "ids": ["0363100012185920"],
     "rank": 3,
+    "windows": "church",
     "fact": "A church by Alfred Tepe. There was little room between the houses, so he made it unusually tall.",
     "source": "https://en.wikipedia.org/wiki/De_Krijtberg"
   },
@@ -223,6 +240,7 @@
     "name": "Trippenhuis",
     "ids": ["0363100012171636"],
     "rank": 3,
+    "windows": "grand",
     "fact": "Two homes behind one front, for two brothers who traded in weapons. The Night Watch hung here until 1885.",
     "source": "https://en.wikipedia.org/wiki/Trippenhuis"
   },
@@ -230,6 +248,7 @@
     "name": "Mozes en Aäronkerk",
     "ids": ["0363100012253765"],
     "rank": 3,
+    "windows": "church",
     "fact": "Named after two houses, Moyses and Aäron, that held a hidden church on this spot.",
     "source": "https://en.wikipedia.org/wiki/Mozes_en_Aäronkerk"
   },
@@ -237,6 +256,7 @@
     "name": "Magna Plaza",
     "ids": ["0363100012167578"],
     "rank": 3,
+    "windows": "grand",
     "fact": "Built as the main post office. It has been a shopping centre since 1992.",
     "source": "https://en.wikipedia.org/wiki/Magna_Plaza"
   },

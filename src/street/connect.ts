@@ -5,8 +5,9 @@ import { describeBuilding } from '../ui/describe';
 import { find } from '../ui/dom';
 import { connectWalking } from './walking';
 import { fetchUnzipped } from '../data/unzip';
-import type { CanalCollection } from '../data/canals';
+import type { CanalCollection, FieldCollection } from '../data/canals';
 import type { Places } from '../data/places';
+import { createLaidOut } from './laid-out';
 import { OldCanals } from './old-canals';
 import type { StreetBuilding } from './cell';
 import type { StreetScene, View } from './scene';
@@ -18,6 +19,8 @@ export interface StreetOptions {
   dataUrl: string;
   /** Canals with their years, or null to show today's in every year. */
   canals: CanalCollection | null;
+  /** Ground that was meadow until its streets were laid out. */
+  fields: FieldCollection | null;
   /** What is in the buildings today. */
   places: Places;
   timing: RiseTiming;
@@ -28,20 +31,20 @@ export interface StreetOptions {
 }
 
 export interface Street {
-  /** Stands in front of a place on the map and looks at it. */
-  visit(lngLat: Spot): void;
+  /** Stands in front of a building, given a place in it, and looks at it. */
+  visit(lngLat: Spot, id: string): void;
   /** Whether this place is in the part of the city that has a street view. */
   reaches(lngLat: Spot): Promise<boolean>;
 }
 
-/** The Jordaan was laid out from 1612. Before that these were meadows. */
-const LAID_OUT = [1610, 1618] as const;
 const FADE_MS = 600;
 const FLY_MS = 1400;
 /** Closer than this, the map shows one part of the city and not all of it. */
 const NEARBY_ZOOM = 15.5;
 /** From here a canal house fits on the screen. */
 const STEP_BACK = 11;
+/** The best place to see a large building can be this far from its middle. */
+const SEARCH_REACH = 110;
 
 interface Loaded {
   scene: StreetScene;
@@ -53,7 +56,7 @@ interface Loaded {
 
 /** The view from the street: opens over the map and follows the same clock. */
 export function connectStreet(map: MapLibreMap, clock: Clock, options: StreetOptions): Street {
-  const { dataUrl, canals, places, timing, currentYear, reducedMotion } = options;
+  const { dataUrl, canals, fields, places, timing, currentYear, reducedMotion } = options;
   const section = find('street');
   const opener = find<HTMLButtonElement>('street-open');
   const name = find('street-name');
@@ -65,7 +68,7 @@ export function connectStreet(map: MapLibreMap, clock: Clock, options: StreetOpt
 
   // The 3D library is large, so it only loads for people who go down to the street.
   const load = () => {
-    loading ??= loadStreet(dataUrl, canals, timing, currentYear).catch((error: unknown) => {
+    loading ??= loadStreet(dataUrl, canals, fields, timing, currentYear).catch((error: unknown) => {
       loading = null;
       throw error;
     });
@@ -74,7 +77,7 @@ export function connectStreet(map: MapLibreMap, clock: Clock, options: StreetOpt
   const warmUp = () => void load().catch(() => undefined);
   opener.addEventListener('pointerenter', warmUp, { once: true });
 
-  async function enter(target: Spot | null): Promise<void> {
+  async function enter(target: { at: Spot; id: string } | null): Promise<void> {
     if (open || busy) return;
     busy = true;
     opener.dataset.busy = '';
@@ -83,8 +86,13 @@ export function connectStreet(map: MapLibreMap, clock: Clock, options: StreetOpt
       const { scene, index, walk, projection } = street;
       showTime(street, clock.current.year);
       const center = map.getCenter();
+      if (target) {
+        // What stands around the building decides from where it can be seen.
+        map.easeTo({ center: target.at, duration: reducedMotion ? 0 : 600 });
+        await scene.ready(projection.toLocal(target.at), SEARCH_REACH);
+      }
       const view = target
-        ? viewOf(projection.toLocal(target), index, walk)
+        ? (scene.viewOf(target.id, walk) ?? viewOf(projection.toLocal(target.at), index, walk))
         : viewAlong(projection.toLocal([center.lng, center.lat]), map.getBearing(), index, walk);
       if (!view) return;
       const [lng, lat] = projection.toLngLat(view.spot);
@@ -141,7 +149,7 @@ export function connectStreet(map: MapLibreMap, clock: Clock, options: StreetOpt
   function showTime({ scene, oldCanals }: Loaded, year: number): void {
     const progress = timing.pacing.progressAt(year);
     oldCanals.show(progress);
-    scene.showTime(progress, pavedAt(year));
+    scene.showTime(progress, year);
   }
 
   function showName({ index, oldCanals }: Loaded, spot: Spot): void {
@@ -208,7 +216,7 @@ export function connectStreet(map: MapLibreMap, clock: Clock, options: StreetOpt
   map.on('moveend', () => void offer());
   void offer();
 
-  return { visit: (lngLat) => void enter(lngLat), reaches };
+  return { visit: (at, id) => void enter({ at, id }), reaches };
 }
 
 /** Whether a place lies in one of the squares of the street view. */
@@ -226,6 +234,7 @@ async function loadIndex(dataUrl: string): Promise<StreetIndex> {
 async function loadStreet(
   dataUrl: string,
   canals: CanalCollection | null,
+  fields: FieldCollection | null,
   timing: RiseTiming,
   currentYear: number,
 ): Promise<Loaded> {
@@ -244,7 +253,7 @@ async function loadStreet(
   walk.isWater = (spot) => oldCanals.covers(spot);
   return {
     index,
-    scene: new StreetScene(index, dataUrl, timing, currentYear, oldCanals),
+    scene: new StreetScene(index, dataUrl, timing, currentYear, oldCanals, createLaidOut(fields, projection.toLocal)),
     walk,
     oldCanals,
     projection,
@@ -255,11 +264,6 @@ async function loadStreet(
 function isNear({ geometry }: CanalCollection['features'][number], index: StreetIndex): boolean {
   const parts = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
   return parts.some(([outline]) => outline!.some((corner) => hasStreets(index, corner as Spot)));
-}
-
-export function pavedAt(year: number): number {
-  const share = (year - LAID_OUT[0]) / (LAID_OUT[1] - LAID_OUT[0]);
-  return Math.min(1, Math.max(0, share));
 }
 
 /** Stands in the nearest street and looks along it, the way the map was facing. */

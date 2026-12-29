@@ -215,15 +215,17 @@ line next to the others of those years. `src/map/trams.ts` draws them.
 
 ## Street view
 
-`public/data/street/` holds the Jordaan (`streetView` in the config) in squares of 100 m, so a visitor
+`public/data/street/` holds the whole map in squares of 100 m, so a visitor
 only loads what is near. `pipeline/street.py` writes them and `src/street/cell.ts`
-reads them. From close by, the map only offers the street view where there is one.
+reads them. "Stand here" on a building's card looks for the spot with the best view of that
+building (`src/street/viewpoint.ts`). Large landmarks get tall windows, see `windows` in
+`config/landmarks.json`.
 
 | Real | Made up |
 |---|---|
 | Shape, roof, year, floors and use of each building | Windows, doors, bricks and colours, drawn to suit the period |
 | Streets, canals, bridges, tree positions and street names, as they are today | Size and shape of the trees |
-| Which walls stand free, face a street, or touch a neighbour | The meadow before 1612, when the Jordaan was laid out |
+| Which walls stand free, face a street, or touch a neighbour | The meadow, and the year each part of the city was laid out over it |
 
 Canals that are streets today open up in their own years, from
 `public/data/canals.geojson` (`src/street/old-canals.ts`). They have no bridges,

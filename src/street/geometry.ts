@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry } from 'three';
+import { landmarkOf } from '../data/landmarks';
 import { riseStartProgress, hash01, type RiseTiming } from '../time/rise';
 import { FACADE_SIZE, type Cell, type StreetBuilding } from './cell';
 
@@ -12,6 +13,20 @@ const ALWAYS = -10;
 
 export function startOf({ id, year }: StreetBuilding, timing: RiseTiming): number {
   return year === null ? ALWAYS : Math.max(ALWAYS, riseStartProgress(id, year, timing));
+}
+
+/** How the shader dresses a building: 0 house, 1 with a shop front, 2 large landmark, 3 church. */
+function styleOf({ id, use }: StreetBuilding): number {
+  const landmark = landmarkOf(id);
+  if (landmark?.windows) return landmark.windows === 'church' ? 3 : 2;
+  return use.includes('winkelfunctie') || use.includes('bijeenkomstfunctie') ? 1 : 0;
+}
+
+/** Tells the shader when the streets came to this ground. */
+export function markLaidOut(geometry: BufferGeometry, year: number): BufferGeometry {
+  if (year === 0) return geometry;
+  const count = geometry.getAttribute('position').count;
+  return geometry.setAttribute('laid', new BufferAttribute(new Float32Array(count).fill(year), 1));
 }
 
 /**
@@ -34,7 +49,7 @@ export function buildHouses(cell: Cell, timing: RiseTiming): BufferGeometry | nu
     seed: hash01(`${building.id}look`),
     year: building.year ?? 0,
     floors: building.floors ?? 0,
-    shop: building.use.includes('winkelfunctie') || building.use.includes('bijeenkomstfunctie'),
+    style: styleOf(building),
   }));
 
   let corner = 0;
@@ -83,7 +98,7 @@ export function buildHouses(cell: Cell, timing: RiseTiming): BufferGeometry | nu
         [
           isWall ? cell.facades[facade + 1]! : -1,
           building.floors,
-          building.shop ? 1 : 0,
+          building.style,
           cell.surfaces[s + 3]!,
         ],
         i * 4,

@@ -216,9 +216,9 @@ export function connectCard(
   });
   find('card-street').addEventListener('click', () => {
     if (!selected) return;
-    const middle = middleOf(selected.id);
+    const { id } = selected;
     close();
-    street.visit(middle);
+    street.visit(middleOf(id), id);
   });
   return { open, openDistrict };
 }
