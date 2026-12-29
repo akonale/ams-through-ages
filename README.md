@@ -252,14 +252,15 @@ beat share notes, and the more buildings the area has, the less each adds. To ch
 
 ## Launch clip
 
-`npm run clip` films the page into `clip/out/`: 20 seconds from the first year to
-today, tall (4:5) for social media and wide (16:9) for articles. It films the
-code and data in this folder, so run it again whenever the map changes. The camera
-ends on the whole area by itself, also when the area grows. Words, camera, length and
-the names that show are in `clip/clip.json`.
+`npm run clip` films the page into `clip/out/`, tall (4:5) for social media and wide
+(16:9) for articles. In 25 seconds the city rises while the camera pulls back to the
+whole area, then it dives to the Dam, follows a route through the streets of today and
+pulls back again. It films the code and data in this folder, so run it again whenever the
+map changes. Words, length, camera, route and the names that show are in `clip/clip.json`.
 
 It draws each frame at its own moment, so a slow computer gives the same smooth clip.
 The song is written anew for the shorter playing time, by the same rules as on the page.
+In the street each building plays its own note as the camera passes.
 Needs ffmpeg, and Playwright with Chromium: `npm install --no-save playwright`, then
 `npx playwright install chromium`.
 

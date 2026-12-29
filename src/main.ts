@@ -217,7 +217,7 @@ async function start(): Promise<void> {
   if (import.meta.env.MODE === 'clip') {
     const { loadStreet } = await import('./street/connect');
     const starts = dated.map(({ id, year }) => riseStart(id, year));
-    const streets = loadStreet(STREET_URL, oldCity?.canals ?? null, rising, END_YEAR);
+    const streets = loadStreet(STREET_URL, oldCity?.canals ?? null, oldCity?.fields ?? null, rising, END_YEAR);
     Object.assign(window, { clip: { map, area, clock, pacing, score, starts, buildings, street: () => streets } });
   }
 }

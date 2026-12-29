@@ -6,6 +6,7 @@
  *   npm run clip                       both shapes, into clip/out/
  *   npm run clip -- tall               one shape: tall (4:5) or wide (16:9)
  *   npm run clip -- tall --stills 6    six pictures instead, for a quick look
+ *                                      (--from 14 starts at second 14)
  *
  * Words, camera, length and the names on the map are in clip.json.
  *
@@ -29,6 +30,8 @@ const TOTAL = Object.values(seconds).reduce((sum, value) => sum + value, 0);
 const args = process.argv.slice(2);
 const stillsAt = args.indexOf('--stills');
 const stills = stillsAt < 0 ? 0 : Number(args[stillsAt + 1]);
+const fromAt = args.indexOf('--from');
+const STILLS_FROM = fromAt < 0 ? 0 : Number(args[fromAt + 1]);
 const named = args.filter((arg) => arg in shapes);
 const { chromium } = loadPlaywright();
 
@@ -64,7 +67,7 @@ async function openCamera(name) {
   });
   const [width, height] = shapes[name].size;
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
-  page.on('pageerror', (error) => console.error('Page:', error.message));
+  page.on('pageerror', (error) => console.error('Page:', error.stack));
   await page.addInitScript(controlTime);
   await page.addInitScript(() => {
     localStorage.setItem('invited', 'true');
@@ -85,7 +88,7 @@ async function openCamera(name) {
 async function photograph(name) {
   const camera = await openCamera(name);
   for (let i = 0; i < stills; i++) {
-    const time = (TOTAL * i) / Math.max(1, stills - 1);
+    const time = STILLS_FROM + ((TOTAL - STILLS_FROM) * i) / Math.max(1, stills - 1);
     // Shapes that load for this view have a second to fade in.
     await camera.show(time - 1);
     await camera.show(time);
@@ -353,7 +356,7 @@ async function direct({ seconds, camera, walk, words, names, shape }) {
   scene.canvas.id = 'clip-street';
   scene.resize(width, height, 0);
   oldCanals.show(1);
-  scene.showTime(1, 1);
+  scene.showTime(1, endYear);
   map.setMaxPitch(80);
 
   const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -366,7 +369,12 @@ async function direct({ seconds, camera, walk, words, names, shape }) {
     pose = poseAt(time);
     const street = time > diveAt && time < restAt ? 1 - smooth(share(pose.up, NEAR, FAR - NEAR)) : 0;
     if (street < 1) map.jumpTo(toMap(pose));
-    if (street > 0 || time > diveAt) scene.look({ spot: [pose.east, pose.north], heading: pose.heading, pitch: pose.pitch });
+    // Streets and shadows load around the route, also while the camera is still high above.
+    const ground = strollPose(time);
+    if (time > diveAt - 1) {
+      scene.look({ spot: [ground.east, ground.north], heading: ground.heading, pitch: 0 });
+      await scene.ready([ground.east, ground.north], 380);
+    }
     // Draw until everything this view needs has arrived.
     for (let tries = 0; ; tries++) {
       window.time.draw();
@@ -389,7 +397,8 @@ async function direct({ seconds, camera, walk, words, names, shape }) {
     part('.year').textContent = String(Math.min(endYear, Math.floor(year)));
     part('.count').textContent =
       street > 0.5
-        ? nearestRoad(index.roads, [pose.east, pose.north])?.name ?? ''
+        ? // Over the roofs there is no street to name yet.
+          (pose.up < 30 && nearestRoad(index.roads, [ground.east, ground.north])?.name) || ''
         : `${countUpTo(starts, year).toLocaleString('en')} buildings`;
     part('.end').style.opacity = smooth(share(time, restAt - 0.5, 0.7));
   };
