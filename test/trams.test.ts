@@ -1,47 +1,115 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import type { TramCollection } from '../src/data/trams';
+import { type PackedTram, unpackTrams } from '../src/data/trams';
 import { NO_LINE_COLOR, stripes, TRAM_COLORS } from '../src/map/tram-colors';
 
 const read = (path: string) => JSON.parse(readFileSync(path, 'utf8')) as unknown;
-const all = (read('public/data/trams.geojson') as TramCollection).features.map(
-  ({ properties }) => properties,
-);
+const packed = read('public/data/trams.json') as PackedTram[];
+const { features } = unpackTrams(packed);
+const all = features.map(({ properties }) => properties);
+type During = (typeof all)[number]['during'];
 const config = read('config/trams.json') as {
   sources: Record<string, unknown>;
   colours: Record<string, { source: string; sign: string }[]>;
-  runs: { line: string; from: string; to: string | null; source: string; endSource?: string }[];
+  runs: {
+    line: string;
+    from: string;
+    to: string | null;
+    source: string;
+    endSource?: string;
+  }[];
 };
+
+const runsIn = (during: During, year: number) =>
+  during.some(([from, to]) => from <= year && (to === null || to > year));
+
+/** What the stop sign in a street says in a year. */
+function signIn(piece: string, year: number): string[] {
+  return all.flatMap((tram) =>
+    tram.kind === 'sign' && tram.piece === piece && runsIn(tram.during, year)
+      ? tram.lines.map(({ line }) => line)
+      : [],
+  );
+}
 
 function linesIn(year: number): string[] {
   const running = all.flatMap((tram) =>
-    tram.kind === 'line' && !tram.closed && tram.from <= year && (tram.to === null || tram.to > year)
-      ? [tram.line]
-      : [],
+    tram.kind === 'line' && !tram.closed && runsIn(tram.during, year) ? [tram.line] : [],
   );
   return [...new Set(running)].sort((a, b) => Number(a) - Number(b));
 }
 
 describe('tram data', () => {
   it('shows the lines of each time', () => {
-    expect(linesIn(1880)).toEqual([]);
+    expect(linesIn(1874)).toEqual([]);
     expect(linesIn(1890)).toEqual(['Horse tram']);
     expect(linesIn(1945.2)).toEqual(['Haarlem']);
-    expect(linesIn(2010)).toEqual(['3', '7', '10', '13', '14', '17']);
-    expect(linesIn(2026.95)).toEqual(['5', '7', '12', '13', '19']);
+    expect(linesIn(2010)).toEqual([
+      '1',
+      '2',
+      '3',
+      '4',
+      '5',
+      '7',
+      '9',
+      '10',
+      '12',
+      '13',
+      '14',
+      '16',
+      '17',
+      '24',
+      '25',
+      '26',
+    ]);
+    expect(linesIn(2026.95)).toEqual([
+      '1',
+      '2',
+      '4',
+      '5',
+      '7',
+      '12',
+      '13',
+      '14',
+      '17',
+      '19',
+      '24',
+      '26',
+    ]);
+  });
+
+  it('shows the lines of each street', () => {
+    expect(signIn('damrak', 1931)).toEqual(['4', '5', '9', '11', '16', '24', '25']);
+    expect(signIn('leidsestraat', 2000)).toEqual(['1', '2', '5']);
+    expect(signIn('utrechtsestraat', 2011)).toEqual([]);
+    expect(signIn('utrechtsestraat', 2020)).toEqual(['4']);
+    expect(signIn('haarlemmerdijk', 1950)).toEqual(['12']);
   });
 
   it('has no trams on the Rozengracht during the works', () => {
-    const signs = all.flatMap((tram) => (tram.kind === 'sign' && tram.to === null ? [tram] : []));
-    expect(signs.some(({ lines }) => lines.some(({ line }) => line === '17'))).toBe(false);
+    expect(signIn('rozengracht', 2024)).toEqual(['13', '17']);
+    expect(signIn('rozengracht', 2026.95)).toEqual(['No trams until 2027']);
+  });
+
+  it('lies on the map', () => {
+    for (const { geometry } of features) {
+      const corners = geometry.type === 'Point' ? [geometry.coordinates] : geometry.coordinates;
+      for (const [lng, lat] of corners) {
+        expect(lng! > 4.865 && lng! < 4.935 && lat! > 52.349 && lat! < 52.393).toBe(true);
+      }
+    }
   });
 
   it('names a source for every route and colour', () => {
     const used = [
-      ...config.runs.flatMap(({ source, endSource }) => [source, ...(endSource ? [endSource] : [])]),
+      ...config.runs.flatMap(({ source, endSource }) => [
+        source,
+        ...(endSource ? [endSource] : []),
+      ]),
       ...Object.values(config.colours).flatMap((list) => list.map(({ source }) => source)),
     ];
     for (const source of used) expect(config.sources).toHaveProperty(source);
+    for (const source of Object.keys(config.sources)) expect(used).toContain(source);
     for (const { from, to } of config.runs) if (to) expect(from < to).toBe(true);
   });
 
@@ -62,9 +130,12 @@ describe('line colours', () => {
 
   it('gives every numbered line a colour once there were line colours', () => {
     const grey = all.flatMap((tram) =>
-      tram.kind === 'line' && !tram.closed && !tram.sign && tram.from >= 1903 ? [tram.line] : [],
+      tram.kind === 'line' && !tram.closed && !tram.sign && tram.during[0]![0] >= 1903
+        ? [tram.line]
+        : [],
     );
-    expect(new Set(grey)).toEqual(new Set(['Haarlem']));
+    // No source gives the colours of line 12 before 1977.
+    expect(new Set(grey)).toEqual(new Set(['Horse tram', 'Haarlem', '12']));
   });
 
   it('is grey without a line colour', () => {

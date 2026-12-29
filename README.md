@@ -49,7 +49,10 @@ Every push to `main` is tested, built and published to GitHub Pages
 | `src/map/edges.ts` | Finds the outlines of the buildings, drawn as ink lines |
 | `src/map/water-lines.ts` | Lines along the banks, as on engraved maps |
 | `config/trams.json` | Tram lines: colours, routes and dates, with sources |
+| `pipeline/tram_tracks.py` | The pieces of track that the tram routes are made of |
 | `src/map/trams.ts`, `tram-signs.ts` | Draws the tram lines and their stop signs by year |
+| `config/ships.json` | Ships: kinds, routes and years, with sources |
+| `src/map/ships-layer.ts`, `sailing.ts`, `ship-models.ts` | Draws the ships, where they are at each moment, and their shapes |
 | `src/map/opening-view.ts` | The opening view: zooms out until every building is on the screen |
 | `src/map/drift.ts` | Turns the camera slowly while time plays |
 | `src/map/shapes.ts` | Reads a square of real walls and roofs and turns it into a mesh |
@@ -93,6 +96,7 @@ python3 pipeline/street.py                 # rewrites the street view data
 python3 pipeline/canals.py                 # rewrites the canals and the city wall, run after outline.py
 python3 pipeline/trams.py                  # rewrites the tram lines
 python3 pipeline/bridges.py                # rewrites the bridges, run after canals.py
+python3 pipeline/ships.py                  # rewrites the routes of the ships, run after canals.py
 python3 -m unittest discover pipeline      # tests of the cleaning rules
 ```
 
@@ -107,7 +111,7 @@ about ten.
 | 3DBAG by tudelft3d and 3DGI, via `api.3dbag.nl` (redirects to `archive.3dbag.nl`) | Height, floors, roof | CC BY 4.0 |
 | CBS neighbourhoods 2025, via `api.pdok.nl` | The boundaries of the neighbourhoods | CC BY 4.0 |
 | BGT, via `api.pdok.nl` | Canals, bridges and tram tracks on the map. Streets, canals, bridges and trees in the street view | CC0 |
-| NWB, via `api.pdok.nl` | Street names in the street view | CC0 |
+| NWB, via `api.pdok.nl` | Street names in the street view, and streets that lost their tram tracks | CC0 |
 
 Height is `b3_h_dak_70p - b3_h_maaiveld`. Demolished, planned and never-built
 records are left out.
@@ -205,22 +209,47 @@ as an arch, also where the real bridge is flat. A bridge appears with its canal
 
 ## Trams
 
-`config/trams.json` holds every tram line through the Jordaan (the rest of the city is still to do): its colours, its routes
-and their dates, each with a source. Never add one from memory.
-`pipeline/trams.py` turns it into `public/data/trams.geojson`, with a lane for each
-line next to the others of those years. `src/map/trams.ts` draws them.
+`config/trams.json` holds every tram line on the map: its colours, its routes and their
+dates, each with a source. Never add one from memory. `pipeline/trams.py` turns it into
+`public/data/trams.json`, with a lane for each line next to the others of those years.
+`src/map/trams.ts` draws them.
 
-- A route is a list of pieces of track, named in `PIECES` in `pipeline/trams.py`.
-- Changes shorter than a year are left out before 2018, and so are the extra trams
-  that ran only on match days.
-- The tracks are today's (BGT), also for lines that are gone. The Westerstraat has
-  none any more, so line 20 follows the middle of that street.
-- A line without a colour in the file is grey: horse trams, the tram to Haarlem
-  and years before 1903.
+- A route is a list of pieces of track, named after their streets in
+  `pipeline/tram_tracks.py`. The neighbours in a list must touch; a test checks that.
+- Each piece of a line is a feature of its own, with all the times it looked like that.
+  So a change in one street adds little to the file (about 120 kB to load).
+- Lanes keep their order from the place where lines part, and get thinner where the
+  houses stand close together (`free_width`).
+- Changes shorter than a year are left out before 2018. From 2018, detours shorter than
+  four months are left out, except in and around the Jordaan. Extra trams on match days
+  and congress days are left out too.
+- The tracks are today's (BGT), also for lines that are gone. Streets without tracks
+  today follow the middle of the street (NWB), such as the Haarlemmerdijk and the
+  Weesperstraat.
+- For most horse trams the source gives the two ends and the length, not the streets. They
+  follow the first electric line between the same ends. Two are left out because the
+  streets are not clear: Dam–Rhijnspoor, and the part of the Weesperzijde line to
+  Centraal Station. The source dates Dam–Sarphatistraat in 1988, which we read as 1878.
+- A line without a colour in the file is grey: horse trams, the tram to Haarlem,
+  line 12 before 1977 and years before 1903.
 - `square` is for line 7: its colour is blue, but its square has white bands.
 - `closed` marks tracks without trams because of works, drawn as a broken line.
 - The works on the Rozengracht should end on 28 February 2027. Lines 5, 12, 13, 17
   and 19 then change again, so the file needs an update.
+
+## Ships
+
+A few ships sail on the IJ, the Amstel and some canals, and change with the years.
+They set the mood and are not a record of real voyages: routes, numbers and speed are
+made up, and the shapes are drawn by eye. The kinds of ship come from the sources in
+`config/ships.json`. A year marked `estimated` is a rough choice, not a date from the source.
+
+- `pipeline/ships.py` puts each route in the middle of its canal, and fails when a route
+  comes too close to a bank in any year that ships sail there.
+- A ship's place follows from the moment in the playback, so ships stand still when time does
+  and never make the page draw an extra frame.
+- From afar they are drawn larger than real, as far as their water has room. Boats in the
+  canals stay low, to fit under the bridges.
 
 ## Street view
 
@@ -228,7 +257,8 @@ line next to the others of those years. `src/map/trams.ts` draws them.
 only loads what is near. `pipeline/street.py` writes them and `src/street/cell.ts`
 reads them. "Stand here" on a building's card looks for the spot with the best view of that
 building (`src/street/viewpoint.ts`). In `config/landmarks.json`, `standAt`
-sets that spot by hand and `windows` gives large landmarks tall windows.
+sets that spot by hand and `windows` gives large landmarks tall windows and
+`walls` makes one of sandstone.
 
 | Real | Made up |
 |---|---|
