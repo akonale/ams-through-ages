@@ -8,6 +8,7 @@ export const TRAM_COLORS: Record<TramColor, string> = {
   green: '#0a8a45',
   yellow: '#ffd21f',
   white: '#ffffff',
+  pink: '#f2a0c4',
 };
 /** Horse trams, the tram to Haarlem, and lines whose colour was not found. */
 export const NO_LINE_COLOR = '#8f7f6a';
