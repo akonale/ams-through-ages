@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { BuildingCollection } from '../src/data/buildings';
 import { readOverview } from '../src/data/overview';
+import { DISTRICTS } from '../src/data/districts';
 import { LANDMARKS } from '../src/data/landmarks';
 import { describeBuilding } from '../src/ui/describe';
 import { readUnzipped } from './read';
@@ -39,10 +40,10 @@ describe('landmarks', () => {
 
   it('reach their known height, and have a place for their name', () => {
     const { buildings, tops, peaks } = readOverview(readUnzipped('overview.bin'), 2026);
-    for (const { name, ids, height } of LANDMARKS) {
+    for (const { name, ids, crown } of LANDMARKS) {
       const at = buildings.features.findIndex(({ properties }) => properties.id === ids[0]);
       expect(tops[at], name).toBeGreaterThan(0);
-      if (height) expect(tops[at], name).toBeCloseTo(height, 0);
+      if (crown) expect(tops[at], name).toBeCloseTo(crown.to, 0);
       const [lng, lat] = peaks[ids[0]!]!;
       const corners = buildings.features[at]!.geometry.coordinates.flat(3) as number[];
       const [lngs, lats] = [0, 1].map((axis) => corners.filter((_, i) => i % 2 === axis));
@@ -51,5 +52,11 @@ describe('landmarks', () => {
       expect(lat, name).toBeGreaterThan(Math.min(...lats!) - 1e-5);
       expect(lat, name).toBeLessThan(Math.max(...lats!) + 1e-5);
     }
+  });
+
+  it('keep the view from afar calm: only a few names always show', () => {
+    const always = [...LANDMARKS, ...DISTRICTS].filter(({ rank }) => rank === 1);
+    expect(always.length).toBeLessThanOrEqual(10);
+    for (const { name, rank } of [...LANDMARKS, ...DISTRICTS]) expect([1, 2, 3], name).toContain(rank);
   });
 });

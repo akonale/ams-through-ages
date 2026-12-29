@@ -224,12 +224,30 @@ header p {
 .place-name::before {
   position: absolute;
   top: 100%;
-  left: 50%;
+  left: var(--pole-at, 50%);
   width: 1px;
   height: var(--pole);
   background: var(--ink);
   content: '';
   pointer-events: none;
+}
+
+/* A district has no roof to point at. */
+.place-name.district {
+  border-style: dashed;
+  font-style: italic;
+}
+
+.place-name.district::before {
+  display: none;
+}
+
+#card[data-district] {
+  grid-template-columns: 1fr auto;
+}
+
+#card[data-district] #card-drawing {
+  display: none;
 }
 
 /* A fingertip needs more room than the letters. */

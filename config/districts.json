@@ -1,0 +1,20 @@
+[
+  {
+    "name": "Red Light District",
+    "at": [4.89806, 52.37333],
+    "from": 1811,
+    "rank": 1,
+    "about": "Also called De Wallen",
+    "fact": "The oldest and largest red-light area of the city, close to the old harbour. Sex work was banned here in 1578 and allowed again in 1811.",
+    "source": "https://en.wikipedia.org/wiki/De_Wallen"
+  },
+  {
+    "name": "Jordaan",
+    "at": [4.8812, 52.3752],
+    "from": 1612,
+    "rank": 2,
+    "about": "Laid out from 1612",
+    "fact": "Once a neighbourhood of workers, now one of the most expensive places in the country. Its streets follow the ditches of the farmland that was here before.",
+    "source": "https://en.wikipedia.org/wiki/Jordaan"
+  }
+]

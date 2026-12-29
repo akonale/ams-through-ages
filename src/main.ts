@@ -24,6 +24,7 @@ import {
 import { loadAddresses } from './data/addresses';
 import { loadOldCity } from './data/canals';
 import { EVENTS } from './data/events';
+import { DISTRICTS } from './data/districts';
 import { LANDMARKS } from './data/landmarks';
 import { loadOverview } from './data/overview';
 import { loadPlaces } from './data/places';
@@ -109,7 +110,7 @@ async function start(): Promise<void> {
   const tramLines = trams && addTrams(map, trams, rising);
   addVeil(map, area);
   const view = addBuildings(map, overview, store, landmarkShapes, rising);
-  const names = addNames(map, overview, LANDMARKS, places, rising, END_YEAR);
+  const names = addNames(map, overview, LANDMARKS, DISTRICTS, places, rising, END_YEAR);
   tramLines?.addSigns();
   const fadeRoads = createRoadFade(map, { ...PLACE, laidOut: OLD_TOWN, endYear: END_YEAR, reducedMotion });
   const clock = new Clock({
@@ -182,7 +183,9 @@ async function start(): Promise<void> {
     addresses,
     places,
   );
-  names.onTap(card.open);
+  names.onTap((tapped, point) =>
+    typeof tapped === 'string' ? card.open(tapped, point) : card.openDistrict(tapped, point),
+  );
 
   const score = writeScore(buildings, {
     pacing,

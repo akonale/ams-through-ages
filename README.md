@@ -25,6 +25,7 @@ Every push to `main` is tested, built and published to GitHub Pages
 | `config/place.json` | The place: name, CBS neighbourhood codes, which of them have a street view, bounding box, camera, first year. Change this to switch to another area, then run the pipeline |
 | `config/events.json` | What happened in the city: year, headline, one sentence, and the page that confirms it. Belongs to the place |
 | `config/landmarks.json` | The landmarks: name, building ids, a fact, and the page that confirms it |
+| `config/districts.json` | Parts of the city that have a name on the map but no building of their own, such as the Red Light District |
 | `src/config.ts` | Other settings: play time, rise time, addresses |
 | `public/data/buildings.geojson` | The buildings, in the format below. The pipeline and the tests read it, the page does not |
 | `public/data/overview.bin` | The same buildings in a compact form, which the page loads first |
@@ -126,6 +127,8 @@ squares and in the overview must match `buildings.geojson`, and `npm test` check
 screen, the first one stays. Never add one from memory: put the page that confirms
 the facts in `source`. After a change, run `build.py`, `shapes.py` and `street.py`.
 
+- `rank` keeps the map calm: 1 always has its name on the map, 2 and 3 from closer by.
+  `FROM_ZOOM` in `src/map/names.ts` sets how close. Keep rank 1 to about one per district.
 - Ids just outside the neighbourhood are kept, such as the Westerkerk.
 - `year` replaces the year in the register when a source shows it is wrong. Say why
   in `yearNote`, which the card shows.
