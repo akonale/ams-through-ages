@@ -170,7 +170,7 @@ function controlTime() {
 /** Runs in the page: sets the scene, and makes window.showMoment(seconds). */
 async function direct({ seconds, camera, words, names, shape }) {
   const { map, clock, pacing, area } = window.clip;
-  const { wholeArea } = await import('/src/map/opening-view.ts');
+  const { fit } = await import('/src/map/opening-view.ts');
   const { countUpTo } = await import('/src/ui/controls.ts');
   const starts = window.clip.starts.toSorted((a, b) => a - b);
   const endYear = new Date().getFullYear();
@@ -204,9 +204,20 @@ async function direct({ seconds, camera, words, names, shape }) {
   map.setPitch(camera.pitch);
   const { clientWidth: width, clientHeight: height } = map.getContainer();
   const [top, right, bottom, left] = shape.margins;
-  const end = wholeArea(map, area, camera.endBearing, {
-    left: left * width, top: top * height, right: (1 - right) * width, bottom: (1 - bottom) * height,
-  });
+  // The page may turn the map to fit more in. Here the canal ring must keep its half-moon.
+  map.jumpTo({ center: area.edges[0][0], zoom: 12, bearing: camera.endBearing });
+  for (let step = 0; step < 10; step++) {
+    const points = area.edges[0].map((corner) => map.project(corner));
+    const [xs, ys] = [points.map(({ x }) => x), points.map(({ y }) => y)];
+    const move = fit(
+      { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) },
+      { left: left * width, top: top * height, right: (1 - right) * width, bottom: (1 - bottom) * height },
+    );
+    map.panBy([move.right, move.down], { animate: false });
+    map.jumpTo({ zoom: map.getZoom() + move.zoom });
+  }
+  const { lng, lat } = map.getCenter();
+  const end = { center: [lng, lat], zoom: map.getZoom(), bearing: camera.endBearing };
   // The same stretch of street on every shape of picture.
   const startZoom = camera.startZoom + Math.log2(Math.min(width, height) / 1080);
 

@@ -29,6 +29,21 @@
   content: '';
 }
 
+/* A wide picture has the city between the year and the address, so only the corner fades. */
+@media (min-aspect-ratio: 1) {
+  #clip::before {
+    right: 58%;
+    height: 48%;
+    background: radial-gradient(farthest-side at 0% 100%, var(--panel) 35%, rgb(243 232 205 / 70%) 65%, transparent);
+  }
+}
+
+#clip .count,
+#clip .end,
+#clip .credits {
+  text-shadow: 0 0 10px var(--panel), 0 0 6px var(--panel), 0 0 3px var(--panel), 0 0 2px var(--panel);
+}
+
 #clip > div {
   position: absolute;
   right: calc(20 * var(--u));

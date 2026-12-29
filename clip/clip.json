@@ -6,12 +6,12 @@
     "start": [4.8862, 52.3744],
     "startZoom": 17,
     "startBearing": -62,
-    "endBearing": -28,
+    "endBearing": 18,
     "pitch": 56
   },
   "shapes": {
-    "tall": { "size": [1080, 1350], "unit": 2, "margins": [0.15, 0.03, 0.2, 0.03] },
-    "wide": { "size": [1920, 1080], "unit": 1.8, "margins": [0.15, 0.05, 0.12, 0.05] }
+    "tall": { "size": [1080, 1350], "unit": 2, "margins": [0.19, -0.06, 0.18, 0.02] },
+    "wide": { "size": [1920, 1080], "unit": 1.8, "margins": [0.15, 0.02, 0.03, 0.16] }
   },
   "names": [
     "Westerkerk", "Anne Frank House", "Royal Palace", "Oude Kerk", "Centraal Station", "Rembrandt House",
