@@ -196,6 +196,11 @@ async function start(): Promise<void> {
     bearing: PLACE.camera.bearing,
   });
   connectMute(new Sound(clock, score, { pacing, playSeconds: PLAY_SECONDS, muted: readMuted() }));
+
+  // Lets clip/record.mjs film the page frame by frame. Left out of the published page.
+  if (import.meta.env.MODE === 'clip') {
+    Object.assign(window, { clip: { map, area, clock, pacing, score, starts: dated.map(({ id, year }) => riseStart(id, year)) } });
+  }
 }
 
 start().catch((error: unknown) => {

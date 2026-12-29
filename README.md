@@ -232,6 +232,19 @@ second away from their building. In busy years, buildings that rise on the same
 beat share notes, and the more buildings the area has, the less each adds. To change the mood, edit `INSTRUMENTS` in
 `src/sound/instruments.ts`.
 
+## Launch clip
+
+`npm run clip` films the page into `clip/out/`: 20 seconds from the first year to
+today, tall (4:5) for social media and wide (16:9) for articles. It films the
+code and data in this folder, so run it again whenever the map changes. The camera
+ends on the whole area by itself, also when the area grows. Words, camera, length and
+the names that show are in `clip/clip.json`.
+
+It draws each frame at its own moment, so a slow computer gives the same smooth clip.
+The song is written anew for the shorter playing time, by the same rules as on the page.
+Needs ffmpeg, and Playwright with Chromium: `npm install --no-save playwright`, then
+`npx playwright install chromium`.
+
 ## Building data
 
 A GeoJSON `FeatureCollection` of polygons in longitude/latitude. Each feature has:

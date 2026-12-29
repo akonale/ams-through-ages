@@ -1,0 +1,27 @@
+{
+  "fps": 30,
+  "quality": 23,
+  "seconds": { "before": 0.8, "playing": 16.2, "after": 3 },
+  "camera": {
+    "start": [4.8862, 52.3744],
+    "startZoom": 17,
+    "startBearing": -62,
+    "endBearing": -28,
+    "pitch": 56
+  },
+  "shapes": {
+    "tall": { "size": [1080, 1350], "unit": 2, "margins": [0.15, 0.03, 0.2, 0.03] },
+    "wide": { "size": [1920, 1080], "unit": 1.8, "margins": [0.15, 0.05, 0.12, 0.05] }
+  },
+  "names": [
+    "Westerkerk", "Anne Frank House", "Royal Palace", "Oude Kerk", "Centraal Station", "Rembrandt House",
+    "Carré", "NEMO Museum", "Rijksmuseum", "Van Gogh Museum", "Concertgebouw", "Eye Filmmuseum"
+  ],
+  "words": {
+    "title": "Amsterdam",
+    "subtitle": "Buildings that still stand, each rising in the year it was built",
+    "invitation": "Explore it yourself",
+    "address": "akonale.github.io/ams-through-ages",
+    "credits": "© OpenStreetMap contributors, OpenMapTiles, OpenFreeMap · © 3DBAG by tudelft3d and 3DGI (CC BY 4.0) · BAG, BGT / Kadaster · CBS"
+  }
+}
