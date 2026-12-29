@@ -137,7 +137,7 @@ export function addNames(
       rank: district.rank,
       origin: district.at,
       top: 0,
-      start: district.from === null ? -Infinity : timing.pacing.progressAt(district.from),
+      start: timing.pacing.progressAt(district.from),
     }),
   );
   // The first to claim a spot keeps it. In a rank, districts go before buildings.

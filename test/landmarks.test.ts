@@ -40,10 +40,10 @@ describe('landmarks', () => {
 
   it('reach their known height, and have a place for their name', () => {
     const { buildings, tops, peaks } = readOverview(readUnzipped('overview.bin'), 2026);
-    for (const { name, ids, height } of LANDMARKS) {
+    for (const { name, ids, crown } of LANDMARKS) {
       const at = buildings.features.findIndex(({ properties }) => properties.id === ids[0]);
       expect(tops[at], name).toBeGreaterThan(0);
-      if (height) expect(tops[at], name).toBeCloseTo(height, 0);
+      if (crown) expect(tops[at], name).toBeCloseTo(crown.to, 0);
       const [lng, lat] = peaks[ids[0]!]!;
       const corners = buildings.features[at]!.geometry.coordinates.flat(3) as number[];
       const [lngs, lats] = [0, 1].map((axis) => corners.filter((_, i) => i % 2 === axis));

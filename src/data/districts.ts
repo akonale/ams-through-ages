@@ -5,8 +5,8 @@ export interface District {
   name: string;
   /** Longitude and latitude of its middle. */
   at: [number, number];
-  /** Year its name appears, or null when it was there before the story begins. */
-  from: number | null;
+  /** Year its name appears. */
+  from: number;
   /** The same as for landmarks: 1 always shows, 2 and 3 from closer by. */
   rank: number;
   /** A short line under the name on the card. */
