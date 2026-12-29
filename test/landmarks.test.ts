@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { BuildingCollection } from '../src/data/buildings';
 import { readOverview } from '../src/data/overview';
+import { DISTRICTS } from '../src/data/districts';
 import { LANDMARKS } from '../src/data/landmarks';
 import { describeBuilding } from '../src/ui/describe';
 import { readUnzipped } from './read';
@@ -51,5 +52,11 @@ describe('landmarks', () => {
       expect(lat, name).toBeGreaterThan(Math.min(...lats!) - 1e-5);
       expect(lat, name).toBeLessThan(Math.max(...lats!) + 1e-5);
     }
+  });
+
+  it('keep the view from afar calm: only a few names always show', () => {
+    const always = [...LANDMARKS, ...DISTRICTS].filter(({ rank }) => rank === 1);
+    expect(always.length).toBeLessThanOrEqual(10);
+    for (const { name, rank } of [...LANDMARKS, ...DISTRICTS]) expect([1, 2, 3], name).toContain(rank);
   });
 });
