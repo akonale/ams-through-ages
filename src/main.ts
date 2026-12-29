@@ -36,6 +36,7 @@ import { createRoadFade } from './map/fade-roads';
 import { loadGround } from './map/ground';
 import { addOldCity } from './map/old-city';
 import { addNames } from './map/names';
+import { freeFrame, wholeArea } from './map/opening-view';
 import { readShapes } from './map/shapes';
 import { ShapeStore } from './map/shape-store';
 import { keepSteady } from './map/steady';
@@ -54,7 +55,12 @@ import { connectCard } from './ui/card';
 import { connectControls, showNotice } from './ui/controls';
 import { connectEvents } from './ui/events';
 import { connectImmersion } from './ui/immersion';
+import { connectInvitation } from './ui/invitation';
 import { connectMute, readMuted } from './ui/mute';
+
+/** How far visitors can zoom out: this far at least, and always a little past the opening view. */
+const FAR_ZOOM = 13.5;
+const ROOM_TO_ZOOM_OUT = 0.3;
 
 async function start(): Promise<void> {
   document.title = `${PLACE.name} through time`;
@@ -142,6 +148,18 @@ async function start(): Promise<void> {
   });
   connectEvents(clock, EVENTS, CLOCK_END);
   connectImmersion(map, clock);
+  const openingView = (panel: DOMRect | null) => {
+    const { clientWidth, clientHeight } = map.getContainer();
+    const frame = freeFrame(clientWidth, clientHeight, map.getPadding().bottom ?? 0, panel);
+    return wholeArea(map, area, PLACE.camera.bearing, frame);
+  };
+  const invited = connectInvitation(map, clock, () => {
+    const view = openingView(null);
+    if (view) map.easeTo({ ...view, duration: reducedMotion ? 0 : 1200 });
+  });
+  const opening = openingView(invited) ?? openingView(null);
+  if (opening) map.jumpTo(opening);
+  map.setMinZoom(Math.min(FAR_ZOOM, opening ? opening.zoom - ROOM_TO_ZOOM_OUT : FAR_ZOOM));
   if (!reducedMotion) connectDrift(map, clock, () => mapCovered);
   // Nothing waits for the addresses: the card shows them once they are in.
   const addresses = loadAddresses(ADDRESSES_URL);

@@ -1,10 +1,11 @@
 import type { Map } from 'maplibre-gl';
+import { PLAY_SECONDS } from '../config';
 import type { Addresses } from '../data/addresses';
 import type { BuildingCollection, BuildingProps } from '../data/buildings';
 import { eraColor } from '../map/eras';
 import { pickBuilding } from '../map/selection';
 import type { Clock } from '../time/clock';
-import { riseStart, type RiseTiming } from '../time/rise';
+import { riseStart, riseStartProgress, type RiseTiming } from '../time/rise';
 import { describeBuilding } from './describe';
 import { find, svg } from './dom';
 import { landmarkOf } from '../data/landmarks';
@@ -14,6 +15,8 @@ import type { ShapeStore } from '../map/shape-store';
 
 /** "Watch it rise" starts this many years earlier, so there is a moment to look. */
 const LEAD_YEARS = 6;
+/** Share of the playback that a building stays marked after it has risen: about 2 seconds. */
+const LINGER = 2 / PLAY_SECONDS;
 
 export interface Card {
   /** Shows a building that was tapped at a point on the screen. */
@@ -39,6 +42,8 @@ export function connectCard(
   const replay = find('card-replay');
   const byId = new globalThis.Map(data.features.map((f) => [f.properties.id, f]));
   let selected: BuildingProps | null = null;
+  /** Playback progress at which the building that is being watched loses its mark. */
+  let watchedUntil: number | null = null;
 
   let known: Addresses = {};
   function showAddress(): void {
@@ -58,9 +63,18 @@ export function connectCard(
   };
 
   function close(): void {
-    if (!selected) return;
-    selected = null;
+    if (!selected && watchedUntil === null) return;
+    unmark();
+    hide();
+  }
+
+  function unmark(): void {
+    watchedUntil = null;
     highlight(null);
+  }
+
+  function hide(): void {
+    selected = null;
     if (card.contains(document.activeElement)) map.getCanvas().focus({ preventScroll: true });
     card.hidden = true;
   }
@@ -68,6 +82,7 @@ export function connectCard(
   function open(id: string, tap: { x: number; y: number }): void {
     const feature = byId.get(id)!;
     selected = feature.properties;
+    watchedUntil = null;
     const text = describeBuilding(selected, places[id]);
     find('card-title').textContent = text.title;
     showAddress();
@@ -120,8 +135,16 @@ export function connectCard(
   });
   replay.addEventListener('click', () => {
     if (!selected) return;
-    clock.seek(startOf(selected) - LEAD_YEARS);
+    const { id, year } = selected;
+    const start = startOf(selected);
+    // The card makes way, but the building stays marked, so it is easy to find.
+    hide();
+    clock.seek(start - LEAD_YEARS);
     clock.play();
+    watchedUntil = riseStartProgress(id, year!, timing) + timing.duration + LINGER;
+  });
+  clock.subscribe(({ year }) => {
+    if (watchedUntil !== null && timing.pacing.progressAt(year) >= Math.min(1, watchedUntil)) unmark();
   });
   find('card-street').addEventListener('click', () => {
     if (!selected) return;

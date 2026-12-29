@@ -46,6 +46,7 @@ Every push to `main` is tested, built and published to GitHub Pages
 | `src/map/water-lines.ts` | Lines along the banks, as on engraved maps |
 | `config/trams.json` | Tram lines: colours, routes and dates, with sources |
 | `src/map/trams.ts`, `tram-signs.ts` | Draws the tram lines and their stop signs by year |
+| `src/map/opening-view.ts` | The opening view: zooms out until every building is on the screen |
 | `src/map/drift.ts` | Turns the camera slowly while time plays |
 | `src/map/shapes.ts` | Reads a square of real walls and roofs and turns it into a mesh |
 | `src/map/blocks.ts` | Makes plain blocks from the outlines, for far away |
@@ -60,6 +61,7 @@ Every push to `main` is tested, built and published to GitHub Pages
 | `src/street/walking.ts` | Drag, tap and arrow keys |
 | `src/street/cell.ts`, `geometry.ts` | Read a square of street data and turn it into meshes |
 | `src/ui/` | Timeline, play and mute buttons, tap card, About panel with the credits |
+| `src/ui/invitation.ts` | Tells a first-time visitor how to play with the map. Shows once per browser, and again from the About panel |
 
 New parts should use `clock.subscribe()`, which passes the new and
 the previous state, and `riseStart()` for the exact moment a building appears.
