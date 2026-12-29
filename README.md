@@ -218,8 +218,8 @@ line next to the others of those years. `src/map/trams.ts` draws them.
 `public/data/street/` holds the whole map in squares of 100 m, so a visitor
 only loads what is near. `pipeline/street.py` writes them and `src/street/cell.ts`
 reads them. "Stand here" on a building's card looks for the spot with the best view of that
-building (`src/street/viewpoint.ts`). Large landmarks get tall windows, see `windows` in
-`config/landmarks.json`.
+building (`src/street/viewpoint.ts`). In `config/landmarks.json`, `standAt`
+sets that spot by hand and `windows` gives large landmarks tall windows.
 
 | Real | Made up |
 |---|---|

@@ -174,7 +174,8 @@ describe('canals that are streets today', () => {
       if (!hasStreets(index, projection.toLngLat(center))) continue;
       const quay = map.nearest(center)!;
       expect(old.covers(quay)).toBe(false);
-      expect(Math.hypot(quay[0] - center[0], quay[1] - center[1])).toBeLessThan(12);
+      // The Damrak was some 40 m wide.
+      expect(Math.hypot(quay[0] - center[0], quay[1] - center[1])).toBeLessThan(22);
     }
   });
 });

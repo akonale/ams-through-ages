@@ -242,6 +242,7 @@ const HOUSE_LOOK = /* glsl */ `
     float year = vHouse.w, seed = vHouse.z, kind = vLook.x;
     float tint = 0.92 + 0.16 * fract(seed * 31.7);
 
+    if (kind < -1.5) return srgb(48., 104., 168.); // The crown on a tower.
     if (kind < -0.5) {
       // Roofs: tiles on a slope, gravel when flat.
       if (year < 1.0) return srgb(188., 200., 202.);

@@ -20,6 +20,8 @@ export interface Landmark {
   source: string;
   /** Its windows in the street view: `church` for tall arches, `grand` for high storeys. */
   windows?: 'church' | 'grand';
+  /** Where the street view stands to look at it, if the place it finds by itself is not the best. */
+  standAt?: [number, number];
   /** Metres above the ground between which the pipeline draws a crown. */
   crown?: { from: number; to: number };
 }

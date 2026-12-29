@@ -26,6 +26,8 @@ const EYE = 1.7;
 /** Looking for a line of sight is slow, so only the most promising places get it. */
 const TRIES = 45;
 const HIGHEST_PITCH = 0.55;
+/** From here on a wider view of a building is no better, as an angle. */
+const WIDE_VIEW = 1.8;
 
 /** The place on a public street from which a building fits best in view. */
 export function findViewpoint(sight: Sight, walk: WalkMap, around: Surroundings): View | null {
@@ -68,18 +70,33 @@ export function findViewpoint(sight: Sight, walk: WalkMap, around: Surroundings)
     }
   }
 
+  // That matters less for a tower.
+  const breadth = (1.2 * across) / (across + top);
   let best: { spot: Spot; score: number } | null = null;
   for (const { spot, off } of tries) {
     const seen = around.visible(spot);
     if (seen === 0) continue;
     const trees = Math.min(3, around.treesBetween(spot, peak));
-    const score = seen - off * 0.4 - trees * 0.12;
+    // The broad side fills the view, the narrow end of a long building does not.
+    const filled = Math.min(1, widthInView(spot, sight) / WIDE_VIEW);
+    const score = seen + filled * breadth - off * 1.2 - trees * 0.2;
     if (!best || score > best.score) best = { spot, score };
   }
   return best && lookAt(best.spot, sight);
 }
 
-function lookAt(spot: Spot, { corners, middle, peak, top, roomAbove }: Sight): View {
+/** How wide the building looks from a place, as an angle. */
+function widthInView(spot: Spot, { corners, middle }: Sight): number {
+  const ahead = Math.atan2(middle[0] - spot[0], middle[1] - spot[1]);
+  const angles = corners.map(([x, y]) => {
+    const angle = Math.atan2(x - spot[0], y - spot[1]) - ahead;
+    return Math.atan2(Math.sin(angle), Math.cos(angle));
+  });
+  return Math.max(...angles) - Math.min(...angles);
+}
+
+/** Looks at a building with its top in view. */
+export function lookAt(spot: Spot, { corners, middle, peak, top, roomAbove }: Sight): View {
   // A tower draws the eye, a wide front is best seen from its middle.
   const wide = Math.max(...corners.map((corner) => distance(corner, middle)));
   const towards = Math.min(1, top / wide / 3);

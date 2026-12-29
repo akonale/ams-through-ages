@@ -6,6 +6,7 @@ import { find } from '../ui/dom';
 import { connectWalking } from './walking';
 import { fetchUnzipped } from '../data/unzip';
 import type { CanalCollection, FieldCollection } from '../data/canals';
+import { landmarkOf } from '../data/landmarks';
 import type { Places } from '../data/places';
 import { createLaidOut } from './laid-out';
 import { OldCanals } from './old-canals';
@@ -30,9 +31,15 @@ export interface StreetOptions {
   onToggle(open: boolean): void;
 }
 
+export interface StreetPlace {
+  at: Spot;
+  /** The building to look at, or null for a square or a neighbourhood. */
+  id: string | null;
+}
+
 export interface Street {
-  /** Stands in front of a building, given a place in it, and looks at it. */
-  visit(lngLat: Spot, id: string): void;
+  /** Stands in front of a building or in the middle of a neighbourhood. */
+  visit(place: StreetPlace): void;
   /** Whether this place is in the part of the city that has a street view. */
   reaches(lngLat: Spot): Promise<boolean>;
 }
@@ -77,7 +84,7 @@ export function connectStreet(map: MapLibreMap, clock: Clock, options: StreetOpt
   const warmUp = () => void load().catch(() => undefined);
   opener.addEventListener('pointerenter', warmUp, { once: true });
 
-  async function enter(target: { at: Spot; id: string } | null): Promise<void> {
+  async function enter(target: StreetPlace | null): Promise<void> {
     if (open || busy) return;
     busy = true;
     opener.dataset.busy = '';
@@ -85,8 +92,8 @@ export function connectStreet(map: MapLibreMap, clock: Clock, options: StreetOpt
       const street = await load();
       const { scene, index, walk, projection } = street;
       showTime(street, clock.current.year);
-      const center = map.getCenter();
-      if (target) {
+      const { lng: east, lat: north } = map.getCenter();
+      if (target?.id) {
         // What stands around the building decides from where it can be seen.
         map.easeTo({ center: target.at, duration: reducedMotion ? 0 : 600 });
         await scene.ready(projection.toLocal(target.at), SEARCH_REACH);
@@ -94,9 +101,10 @@ export function connectStreet(map: MapLibreMap, clock: Clock, options: StreetOpt
         const { clientWidth, clientHeight } = map.getContainer();
         scene.resize(clientWidth, clientHeight, find('controls').offsetHeight);
       }
-      const view = target
-        ? (scene.viewOf(target.id, walk) ?? viewOf(projection.toLocal(target.at), index, walk))
-        : viewAlong(projection.toLocal([center.lng, center.lat]), map.getBearing(), index, walk);
+      const standAt = target?.id ? landmarkOf(target.id)?.standAt : undefined;
+      const view = target?.id
+        ? (scene.viewOf(target.id, walk, standAt && projection.toLocal(standAt)) ?? viewOf(projection.toLocal(target.at), index, walk))
+        : viewAlong(projection.toLocal(target?.at ?? [east, north]), map.getBearing(), index, walk);
       if (!view) return;
       const [lng, lat] = projection.toLngLat(view.spot);
       const landing = { center: [lng, lat] as Spot, zoom: 19.5, pitch: 70, bearing: degrees(view.heading) };
@@ -219,7 +227,7 @@ export function connectStreet(map: MapLibreMap, clock: Clock, options: StreetOpt
   map.on('moveend', () => void offer());
   void offer();
 
-  return { visit: (at, id) => void enter({ at, id }), reaches };
+  return { visit: (place) => void enter(place), reaches };
 }
 
 /** Whether a place lies in one of the squares of the street view. */

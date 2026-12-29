@@ -26,7 +26,7 @@ import { fetchUnzipped } from '../data/unzip';
 import { readCell, type Cell, type StreetBuilding } from './cell';
 import { buildCanal, openToCanals, type CanalMesh } from './canal-meshes';
 import { pavedAt } from './laid-out';
-import { distance, findViewpoint } from './viewpoint';
+import { distance, findViewpoint, lookAt } from './viewpoint';
 import { isInside, type OldCanal, type OldCanals } from './old-canals';
 import { buildEdges, buildGround, buildHouses, LEVEL, markLaidOut, startOf } from './geometry';
 import {
@@ -254,7 +254,7 @@ export class StreetScene {
   }
 
   /** Where to stand for a good view of one building. Its square has to be loaded. */
-  viewOf(id: string, walk: WalkMap): View | null {
+  viewOf(id: string, walk: WalkMap, standAt?: Spot): View | null {
     const home = this.loadedCells().find(({ cell }) => cell.buildings.some((b) => b.id === id));
     if (!home?.houses) return null;
     const number = home.cell.buildings.findIndex((b) => b.id === id);
@@ -289,6 +289,10 @@ export class StreetScene {
     const free = 1 - this.covered / this.renderer.getSize(new Vector2()).y;
     const roomAbove = Math.atan(half * free * 0.85);
 
+    const sight = { corners, middle, peak, top, roomAbove };
+    const chosen = standAt && walk.nearest(standAt);
+    if (chosen) return lookAt(chosen, sight);
+
     const trees = this.loadedCells().flatMap(({ cell, group }) =>
       Array.from({ length: cell.trees.length / 2 }, (_, i): Spot => [
         group.position.x + cell.trees[i * 2]! / 100,
@@ -299,7 +303,7 @@ export class StreetScene {
     this.scene.updateMatrixWorld();
     const eye = new Vector3();
     const aim = new Vector3();
-    return findViewpoint({ corners, middle, peak, top, roomAbove }, walk, {
+    return findViewpoint(sight, walk, {
       visible: ([east, north]) => {
         eye.set(east, EYE_HEIGHT, -north);
         const away = Math.hypot(middle[0] - east, middle[1] - north) || 1;

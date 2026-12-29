@@ -22,6 +22,10 @@ function styleOf({ id, use }: StreetBuilding): number {
   return use.includes('winkelfunctie') || use.includes('bijeenkomstfunctie') ? 1 : 0;
 }
 
+/** Kinds of surfaces that are not walls. The shader knows them too. */
+const ROOF = -1;
+const CROWN = -2;
+
 /** Tells the shader when the streets came to this ground. */
 export function markLaidOut(geometry: BufferGeometry, year: number): BufferGeometry {
   if (year === 0) return geometry;
@@ -50,6 +54,7 @@ export function buildHouses(cell: Cell, timing: RiseTiming): BufferGeometry | nu
     year: building.year ?? 0,
     floors: building.floors ?? 0,
     style: styleOf(building),
+    crownFrom: landmarkOf(building.id)?.crown?.from ?? Infinity,
   }));
 
   let corner = 0;
@@ -78,6 +83,9 @@ export function buildHouses(cell: Cell, timing: RiseTiming): BufferGeometry | nu
     } else {
       [nx, ny, nz] = surfaceNormal(position, index, triangle, triangles);
     }
+    let lowest = Infinity;
+    for (let i = corner; i < corner + corners; i++) lowest = Math.min(lowest, position[i * 3 + 1]!);
+    const roof = lowest >= building.crownFrom - 0.1 ? CROWN : ROOF;
     for (let i = corner; i < corner + corners; i++) {
       normal.set([nx, ny, nz], i * 3);
       if (isWall) {
@@ -96,7 +104,7 @@ export function buildHouses(cell: Cell, timing: RiseTiming): BufferGeometry | nu
       house.set([building.start, building.top, building.seed, building.year], i * 4);
       look.set(
         [
-          isWall ? cell.facades[facade + 1]! : -1,
+          isWall ? cell.facades[facade + 1]! : roof,
           building.floors,
           building.style,
           cell.surfaces[s + 3]!,
