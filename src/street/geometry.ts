@@ -15,11 +15,15 @@ export function startOf({ id, year }: StreetBuilding, timing: RiseTiming): numbe
   return year === null ? ALWAYS : Math.max(ALWAYS, riseStartProgress(id, year, timing));
 }
 
-/** How the shader dresses a building: 0 house, 1 with a shop front, 2 large landmark, 3 church. */
+/**
+ * How the shader dresses a building: 0 house, 1 with a shop front, 2 large landmark, 3 church.
+ * Ten more means sandstone instead of brick.
+ */
 function styleOf({ id, use }: StreetBuilding): number {
   const landmark = landmarkOf(id);
-  if (landmark?.windows) return landmark.windows === 'church' ? 3 : 2;
-  return use.includes('winkelfunctie') || use.includes('bijeenkomstfunctie') ? 1 : 0;
+  const stone = landmark?.walls === 'sandstone' ? 10 : 0;
+  if (landmark?.windows) return stone + (landmark.windows === 'church' ? 3 : 2);
+  return stone + (use.includes('winkelfunctie') || use.includes('bijeenkomstfunctie') ? 1 : 0);
 }
 
 /** Kinds of surfaces that are not walls. The shader knows them too. */
