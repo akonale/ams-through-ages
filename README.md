@@ -257,7 +257,8 @@ made up, and the shapes are drawn by eye. The kinds of ship come from the source
 only loads what is near. `pipeline/street.py` writes them and `src/street/cell.ts`
 reads them. "Stand here" on a building's card looks for the spot with the best view of that
 building (`src/street/viewpoint.ts`). In `config/landmarks.json`, `standAt`
-sets that spot by hand and `windows` gives large landmarks tall windows.
+sets that spot by hand and `windows` gives large landmarks tall windows and
+`walls` makes one of sandstone.
 
 | Real | Made up |
 |---|---|

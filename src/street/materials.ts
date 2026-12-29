@@ -241,6 +241,9 @@ const HOUSE_LOOK = /* glsl */ `
     warm = 0.0;
     float year = vHouse.w, seed = vHouse.z, kind = vLook.x;
     float tint = 0.92 + 0.16 * fract(seed * 31.7);
+    // Ten more means the same style in sandstone, see styleOf in geometry.ts.
+    bool sandstone = vLook.z > 9.5;
+    float style = sandstone ? vLook.z - 10.0 : vLook.z;
 
     if (kind < -1.5) return srgb(48., 104., 168.); // The crown on a tower.
     if (kind < -0.5) {
@@ -264,9 +267,16 @@ const HOUSE_LOOK = /* glsl */ `
     vec3 brick = brickColor(year, seed) * tint;
     if (year < 1.0) return brick;
     // Some old fronts are plastered and painted.
-    bool plaster = kind > 1.5 && year < 1900.0 && fract(seed * 13.3) < 0.16;
+    bool plaster = !sandstone && kind > 1.5 && year < 1900.0 && fract(seed * 13.3) < 0.16;
     vec3 base;
-    if (plaster) {
+    if (sandstone) {
+      vec2 id;
+      float j = joints(p, vec2(1.3, 0.5), 0.012, id);
+      float near = 1.0 - smoothstep(0.1, 0.5, fwidth(v) / 0.5);
+      base = srgb(232., 211., 180.) * mix(1.0, 0.92 + 0.14 * hash1(id), near);
+      base = mix(base, srgb(178., 160., 134.), 0.5 * j * near);
+      base *= 0.92 + 0.14 * noise(p * vec2(0.4, 0.3) + seed * 40.0);
+    } else if (plaster) {
       base = pick3(srgb(232., 222., 200.), srgb(206., 212., 204.), srgb(222., 200., 172.), fract(seed * 5.1));
       base *= 0.95 + 0.08 * noise(p * 1.3);
     } else {
@@ -282,8 +292,8 @@ const HOUSE_LOOK = /* glsl */ `
 
     bool front = kind > 1.5;
     // Churches: one row of tall arched windows. Other large landmarks: high storeys.
-    bool church = vLook.z > 2.5;
-    bool grand = vLook.z > 1.5 && !church;
+    bool church = style > 2.5;
+    bool grand = style > 1.5 && !church;
     if (church && eaves > 5.0) return churchWall(p, base, brick, pixel, front, glass);
     float floors = vLook.y > 0.5 ? vLook.y : floor(eaves / (grand ? 5.0 : 3.0) + 0.5);
     floors = clamp(floors, ceil(eaves / (grand ? 6.5 : 4.4)), max(1.0, floor(eaves / 2.35)));
@@ -316,7 +326,7 @@ const HOUSE_LOOK = /* glsl */ `
     float doorAt = floor(fract(seed * 17.9) * bays);
     // A door every four bays, so long blocks get several.
     if (front && ground) door = mod(column, 4.0) == mod(doorAt, 4.0);
-    if (front && ground && vLook.z > 0.5 && vLook.z < 1.5 && !door) {
+    if (front && ground && style > 0.5 && style < 1.5 && !door) {
       low = vec2(cell * 0.06, 0.55);
       high = vec2(cell * 0.94, storey * 0.84);
       panes = vec2(1.0);
@@ -331,7 +341,7 @@ const HOUSE_LOOK = /* glsl */ `
     // Stone details: a plinth, a lintel over each window, and a cornice.
     vec3 stone = srgb(222., 214., 196.);
     if (front) base = mix(base, srgb(112., 110., 106.), (1.0 - smoothstep(0.45 - pixel.y, 0.45 + pixel.y, v)) * 0.85);
-    if (year < 1945.0 && !plaster) {
+    if (year < 1945.0 && !plaster && !sandstone) {
       base = mix(base, stone, 0.75 * rect(q, vec2(low.x - 0.08, high.y + 0.02), vec2(high.x + 0.08, high.y + 0.2), pixel));
       base = mix(base, stone, 0.6 * rect(q, vec2(low.x - 0.06, low.y - 0.1), vec2(high.x + 0.06, low.y), pixel));
     }
