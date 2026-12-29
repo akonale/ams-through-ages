@@ -1,6 +1,7 @@
 import type { Map } from 'maplibre-gl';
 import type { Overview } from '../data/overview';
 import type { RiseTiming } from '../time/rise';
+import { blockShapes } from './blocks';
 import type { ShapeStore } from './shape-store';
 import type { Shapes } from './shapes';
 import { createShapesLayer } from './shapes-layer';
@@ -25,6 +26,7 @@ export function addBuildings(
   map: Map,
   overview: Overview,
   store: ShapeStore,
+  /** Real shapes of the landmarks, also shown from far away. */
   landmarks: Shapes | null,
   timing: RiseTiming,
 ): BuildingsView {
@@ -42,7 +44,14 @@ export function addBuildings(
     source: SOURCE,
     paint: { 'fill-extrusion-height': ['get', 'height'], 'fill-extrusion-opacity': 0 },
   });
-  const { layer, setNow, select, simplify } = createShapesLayer('building-shapes', map, overview, store, landmarks, timing);
+  const { layer, setNow, select, simplify } = createShapesLayer(
+    'building-shapes',
+    map,
+    overview,
+    store,
+    (features, origin) => blockShapes(features, origin, landmarks),
+    timing,
+  );
   map.addLayer(layer);
   return { show: (year) => setNow(timing.pacing.progressAt(year)), select, simplify };
 }

@@ -27,7 +27,8 @@ Every push to `main` is tested, built and published to GitHub Pages
 | `config/area.json` | The outline of the map and the wider ones where it dissolves in mist. `pipeline/outline.py` writes it |
 | `config/events.json` | What happened in the city: year, headline, one sentence, and the page that confirms it. Belongs to the place |
 | `config/landmarks.json` | The landmarks: name, building ids, a fact, and the page that confirms it |
-| `config/districts.json` | Parts of the city that have a name on the map but no building of their own, such as the Red Light District |
+| `config/districts.json` | Squares and parts of the city that have a name on the map but no building of their own, such as Dam Square |
+| `config/monuments.json` | Monuments that are not in the building register, with their shape |
 | `src/config.ts` | Other settings: play time, rise time, addresses |
 | `public/data/buildings.geojson` | The buildings, in the format below. The pipeline and the tests read it, the page does not |
 | `public/data/overview.bin` | The same buildings in a compact form, which the page loads first |
@@ -58,6 +59,7 @@ Every push to `main` is tested, built and published to GitHub Pages
 | `src/map/detail.ts` | Decides per square: blocks or real shapes, and what to load first |
 | `src/map/shape-store.ts` | Loads the squares, a few at a time |
 | `src/map/shapes-layer.ts` | Draws the squares on the map with WebGL, rising by year |
+| `src/map/monuments.ts` | Draws the monuments of `config/monuments.json`, which rise like buildings |
 | `src/map/names.ts` | The names above the roofs: landmarks, and today's cafés and so on from close by |
 | `src/map/selection.ts` | Finds a tapped building |
 | `src/street/connect.ts` | The street view: opening, closing, and where a visitor lands |
@@ -66,6 +68,8 @@ Every push to `main` is tested, built and published to GitHub Pages
 | `src/street/walking.ts` | Drag, tap and arrow keys |
 | `src/street/cell.ts`, `geometry.ts` | Read a square of street data and turn it into meshes |
 | `src/ui/` | Timeline, play and mute buttons, tap card, About panel with the credits |
+| `how-it-was-made.html`, `made/` | The page about how the map was made. Its numbers, chart and lists of sources are filled in from the config and data files at build time, so they stay right after a refresh. New kinds of data still need a line in its text |
+| `src/theme.css` | Letters and colours, shared by the map and that page |
 | `src/ui/invitation.ts` | Tells a first-time visitor how to play with the map. Shows once per browser, and again from the About panel |
 
 New parts should use `clock.subscribe()`, which passes the new and
@@ -141,6 +145,11 @@ the facts in `source`. After a change, run `build.py`, `shapes.py` and `street.p
 - `crown` draws the crown on the tower of the Westerkerk, which 3DBAG misses. Its top
   is the known height of 87 m. Its shape is drawn by eye. The rest of the tower is the
   3DBAG shape. Church and tower rise together in 1631; the tower was finished later.
+
+`config/monuments.json` describes the shape of each monument. For the National Monument
+the height and the six steps come from the sources, and the places of the steps, the
+wall and the lions from the BGT (`voetpad op trap` and `herdenkingsmonument`). The width of
+the pillar and the sizes of the wall and the lions are drawn by eye.
 
 ## Canals and the city wall
 
@@ -232,15 +241,17 @@ made up, and the shapes are drawn by eye. The kinds of ship come from the source
 
 ## Street view
 
-`public/data/street/` holds the Jordaan (`streetView` in the config) in squares of 100 m, so a visitor
+`public/data/street/` holds the whole map in squares of 100 m, so a visitor
 only loads what is near. `pipeline/street.py` writes them and `src/street/cell.ts`
-reads them. From close by, the map only offers the street view where there is one.
+reads them. "Stand here" on a building's card looks for the spot with the best view of that
+building (`src/street/viewpoint.ts`). In `config/landmarks.json`, `standAt`
+sets that spot by hand and `windows` gives large landmarks tall windows.
 
 | Real | Made up |
 |---|---|
 | Shape, roof, year, floors and use of each building | Windows, doors, bricks and colours, drawn to suit the period |
 | Streets, canals, bridges, tree positions and street names, as they are today | Size and shape of the trees |
-| Which walls stand free, face a street, or touch a neighbour | The meadow before 1612, when the Jordaan was laid out |
+| Which walls stand free, face a street, or touch a neighbour | The meadow, and the year each part of the city was laid out over it |
 
 Canals that are streets today open up in their own years, from
 `public/data/canals.geojson` (`src/street/old-canals.ts`). They have no bridges,

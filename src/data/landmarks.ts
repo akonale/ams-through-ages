@@ -18,12 +18,16 @@ export interface Landmark {
   /** One or two sentences for the card. */
   fact: string;
   source: string;
+  /** Its windows in the street view: `church` for tall arches, `grand` for high storeys. */
+  windows?: 'church' | 'grand';
+  /** Where the street view stands to look at it, if the place it finds by itself is not the best. */
+  standAt?: [number, number];
   /** Metres above the ground between which the pipeline draws a crown. */
   crown?: { from: number; to: number };
 }
 
 /** The best known first: when names overlap on the screen, the first one stays. */
-export const LANDMARKS: Landmark[] = landmarks;
+export const LANDMARKS = landmarks as Landmark[];
 
 const byId = new Map(LANDMARKS.flatMap((mark) => mark.ids.map((id) => [id, mark] as const)));
 
