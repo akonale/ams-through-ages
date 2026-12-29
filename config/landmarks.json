@@ -23,6 +23,13 @@
     "source": "https://en.wikipedia.org/wiki/Royal_Palace_of_Amsterdam"
   },
   {
+    "name": "Rijksmuseum",
+    "ids": ["0363100012237298"],
+    "rank": 1,
+    "fact": "Designed by Pierre Cuypers. The Night Watch hangs here, and a cycle path runs right through the building.",
+    "source": "https://en.wikipedia.org/wiki/Rijksmuseum"
+  },
+  {
     "name": "Noorderkerk",
     "ids": ["0363100012177304"],
     "rank": 1,
@@ -37,11 +44,50 @@
     "source": "https://en.wikipedia.org/wiki/NEMO_(museum)"
   },
   {
+    "name": "A'DAM Toren",
+    "ids": ["0363100012071204"],
+    "rank": 1,
+    "year": 1971,
+    "yearNote": "The building register says 1930, but the tower was completed in 1971.",
+    "fact": "Designed by Arthur Staal as the offices of Shell, which left the building in 2009.",
+    "source": "https://manchesterhistory.net/architecture/1960/adamtower.html"
+  },
+  {
     "name": "Carré",
     "ids": ["0363100012165489"],
     "rank": 1,
     "fact": "Built by the circus director Oscar Carré for his winter circus. It is a theatre today.",
     "source": "https://en.wikipedia.org/wiki/Royal_Theater_Carré"
+  },
+  {
+    "name": "Eye Filmmuseum",
+    "ids": ["0363100012237838"],
+    "rank": 2,
+    "fact": "A museum of cinema on the north bank of the IJ. Queen Beatrix opened it on 4 April 2012.",
+    "source": "https://en.wikipedia.org/wiki/Eye_Filmmuseum"
+  },
+  {
+    "name": "Van Gogh Museum",
+    "ids": ["0363100012098679"],
+    "rank": 2,
+    "fact": "Designed by Gerrit Rietveld. It keeps 200 paintings, 400 drawings and 700 letters by Van Gogh.",
+    "source": "https://en.wikipedia.org/wiki/Van_Gogh_Museum"
+  },
+  {
+    "name": "Concertgebouw",
+    "ids": ["0363100012233435"],
+    "rank": 2,
+    "fact": "One of the finest concert halls in the world for its sound. It was built in a pasture outside the city, on 2,186 wooden piles.",
+    "source": "https://en.wikipedia.org/wiki/Concertgebouw,_Amsterdam"
+  },
+  {
+    "name": "Stedelijk Museum",
+    "ids": ["0363100012077791"],
+    "rank": 2,
+    "year": 1895,
+    "yearNote": "The building register says 1874, but the museum was built from 1891 to 1895.",
+    "fact": "Designed by Adriaan Willem Weissman. The new wing of 2012 beside it is nicknamed the bathtub.",
+    "source": "https://en.wikipedia.org/wiki/Stedelijk_Museum_Amsterdam"
   },
   {
     "name": "Oude Kerk",
