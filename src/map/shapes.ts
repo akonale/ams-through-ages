@@ -1,7 +1,10 @@
 /**
- * Reads public/data/shapes.bin: the real walls and roofs of every building,
- * from 3DBAG. pipeline/shapes.py writes it.
+ * Reads a square of public/data/shapes/: the real walls and roofs of its
+ * buildings, from 3DBAG. pipeline/shapes.py writes them.
  */
+
+/** The same earth as pipeline/shapes.py. */
+export const EARTH_CIRCUMFERENCE = 2 * Math.PI * 6378137;
 
 export interface Shapes {
   /** Longitude and latitude that the corners are measured from. */
@@ -9,7 +12,7 @@ export interface Shapes {
   /** Metres per step, across the ground and up. */
   stepAcross: number;
   stepUp: number;
-  /** One id per building, the same as in buildings.geojson. */
+  /** One id per building, in the order of the overview. */
   ids: string[];
   /** Highest point of each building, in steps up. */
   tops: number[];
@@ -32,8 +35,8 @@ export interface Shapes {
 
 const FACADE_SIZE = 7;
 const FIRST_FACADE = 2;
-const ROOF = 1;
-const CROWN = 0xffff;
+export const ROOF = 1;
+export const CROWN = 0xffff;
 
 interface Header extends Omit<Shapes, 'corners' | 'surfaces' | 'triangles' | 'facades'> {
   counts: { corners: number; surfaces: number; triangles: number; facades: number };
@@ -77,7 +80,7 @@ export interface Mesh {
   solidCount: number;
 }
 
-/** Turns the shapes into one mesh, so the whole neighbourhood takes a few draw calls. */
+/** Turns the shapes into one mesh, so a whole square takes a few draw calls. */
 export function buildMesh(shapes: Shapes, isMist: (building: number) => boolean): Mesh {
   const { corners, surfaces, triangles, facades, stepAcross, stepUp } = shapes;
   const cornerTotal = corners.length / 3;
@@ -185,14 +188,4 @@ export function trianglesOf(shapes: Shapes, id: string): [number, number, number
     firstCorner += surfaces[s]!;
   }
   return found;
-}
-
-/** Middle of the highest metre of a building, in metres from the origin. */
-export function highestPoint(shapes: Shapes, id: string): [number, number, number] | null {
-  const points = trianglesOf(shapes, id).flat();
-  if (points.length === 0) return null;
-  const top = points.reduce((highest, [, , up]) => Math.max(highest, up), 0);
-  const high = points.filter(([, , up]) => up > top - 1);
-  const mean = (axis: 0 | 1) => high.reduce((sum, point) => sum + point[axis], 0) / high.length;
-  return [mean(0), mean(1), top];
 }

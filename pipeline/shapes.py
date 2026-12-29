@@ -1,8 +1,9 @@
-"""Writes public/data/shapes.bin: real walls and roofs for the map view.
+"""Writes the buildings for the map view: one small overview, and squares with real shapes.
 
 Run with: python3 pipeline/shapes.py
 It reads public/data/buildings.geojson, so run build.py first.
-See src/map/shapes.ts for the reader of this file.
+See src/map/shapes.ts for the reader of the squares in public/data/shapes/, and
+overview.py for the overview.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from pyproj import Transformer
 from shapely.geometry import shape as to_geometry
 
 import landmarks
+import overview
 from sources import TO_DUTCH_GRID, fetch_buildings, fetch_neighbourhood, fetch_solids
 from street_geometry import (
     BLANK,
@@ -37,11 +39,19 @@ from transform import is_standing
 ROOT = Path(__file__).parent.parent
 PLACE = ROOT / "config" / "place.json"
 BUILDINGS = ROOT / "public" / "data" / "buildings.geojson"
-OUTPUT = ROOT / "public" / "data" / "shapes.bin"
+OUTPUT = ROOT / "public" / "data" / "shapes"
+LANDMARKS = ROOT / "public" / "data" / "landmarks.bin"
+OVERVIEW = ROOT / "public" / "data" / "overview.bin"
 
-# Steps of 5 cm let a whole neighbourhood of 3 km fit in 16-bit numbers.
+# Metres. Squares lie on the Dutch grid, so they keep their names when the area grows.
+SQUARE = 250
+# Buildings this close to a square can stand against one inside it.
+NEARBY = 20
+
 STEP_ACROSS = 0.05
 STEP_UP = 0.01
+# Landmarks are in one file for the whole city, only for the view from afar.
+STEP_ACROSS_LANDMARKS = 0.15
 
 # Metres. Floors are drawn between these heights, and slivers of wall stay plain.
 LOWEST_STOREY = 2.4
@@ -98,9 +108,9 @@ def signed_area(ring: np.ndarray) -> float:
     return float(x @ np.roll(y, -1) - y @ np.roll(x, -1)) / 2
 
 
-def pack_surface(surface: Surface) -> tuple[np.ndarray, np.ndarray] | None:
+def pack_surface(surface: Surface, step: float = STEP_ACROSS) -> tuple[np.ndarray, np.ndarray] | None:
     """Whole-number corners and the triangles that still have a size."""
-    corners = np.round(surface.vertices / [STEP_ACROSS, STEP_ACROSS, STEP_UP]).astype(np.int64)
+    corners = np.round(surface.vertices / [step, step, STEP_UP]).astype(np.int64)
     # Nothing shows below the ground.
     corners[:, 2] = np.maximum(corners[:, 2], 0)
     a, b, c = (corners[surface.triangles[:, i]] for i in range(3))
@@ -180,7 +190,10 @@ def pack_facade(facade: Facade, floors: int | None, origin) -> list[int]:
     ]
 
 
-def write(path: Path, features: list[dict], buildings: list[list], origin) -> int:
+def write(
+    path: Path, features: list[dict], buildings: list[list], origin, step: float = STEP_ACROSS
+) -> list[int]:
+    """Returns the highest point of each building, in steps up."""
     corners, surfaces, triangles, tops, facades = [], [], [], [], []
     for number, (parts, walls) in enumerate(buildings):
         numbers = {}
@@ -188,7 +201,7 @@ def write(path: Path, features: list[dict], buildings: list[list], origin) -> in
             if facade.kind != BLANK:
                 numbers[index] = FIRST_FACADE + len(facades)
                 facades.append(pack_facade(facade, features[number]["properties"]["floors"], origin))
-        packed = [(part, pack_surface(part)) for part in parts]
+        packed = [(part, pack_surface(part, step)) for part in parts]
         packed = [(part, found) for part, found in packed if found]
         tops.append(max((int(found[0][:, 2].max()) for _, found in packed), default=0))
         for part, (points, faces) in packed:
@@ -200,10 +213,10 @@ def write(path: Path, features: list[dict], buildings: list[list], origin) -> in
 
     corners = np.vstack(corners)
     if np.abs(corners).max() > 32767:
-        raise ValueError("The neighbourhood is too large for 16-bit corners")
+        raise ValueError(f"{path.name} is too large for 16-bit corners")
     header = {
         "origin": origin,
-        "stepAcross": STEP_ACROSS,
+        "stepAcross": step,
         "stepUp": STEP_UP,
         "ids": [feature["properties"]["id"] for feature in features],
         "tops": tops,
@@ -230,14 +243,40 @@ def write(path: Path, features: list[dict], buildings: list[list], origin) -> in
     )
     # No time stamp inside, so the same data gives the same file.
     path.write_bytes(gzip.compress(body, 9, mtime=0))
-    return len(corners)
+    return tops
+
+
+def squares_of(features: list[dict]) -> dict[tuple[int, int], list[dict]]:
+    """Every building in the one square that holds its middle."""
+    squares: dict[tuple[int, int], list[dict]] = {}
+    for feature in features:
+        middle = to_geometry(feature["geometry"]).representative_point()
+        x, y = TO_DUTCH_GRID.transform(middle.x, middle.y)
+        squares.setdefault((int(x // SQUARE), int(y // SQUARE)), []).append(feature)
+    return dict(sorted(squares.items()))
+
+
+def peak(surfaces: list[Surface], origin) -> list[float]:
+    """Longitude and latitude of the middle of the highest metre, where a name belongs."""
+    corners = np.vstack([surface.vertices for surface in surfaces])
+    east, north = corners[corners[:, 2] > corners[:, 2].max() - 1][:, :2].mean(axis=0)
+    lng, lat = from_local(east, north, origin)
+    return [round(lng, 6), round(lat, 6)]
+
+
+def from_local(east: float, north: float, origin) -> tuple[float, float]:
+    """The other way round than to_local()."""
+    scale = EARTH_RADIUS * math.cos(math.radians(origin[1]))
+    up = math.log(math.tan(math.pi / 4 + math.radians(origin[1]) / 2)) + north / scale
+    return (
+        origin[0] + math.degrees(east / scale),
+        math.degrees(2 * math.atan(math.exp(up)) - math.pi / 2),
+    )
 
 
 def main() -> None:
     place = json.loads(PLACE.read_text("utf-8"))
     features = json.loads(BUILDINGS.read_text("utf-8"))["features"]
-    west, south, east, north = place["bbox"]
-    origin = (round((west + east) / 2, 6), round((south + north) / 2, 6))
     boundary = to_geometry(fetch_neighbourhood(place["neighbourhoodCode"], place["bbox"]))
     solids = fetch_solids(boundary.bounds)
     outlines = {
@@ -250,11 +289,39 @@ def main() -> None:
         for record in fetch_buildings(boundary.bounds)
         if is_standing(record["properties"])
     }
-    buildings, blocks = collect(features, solids, outlines, origin)
-    corners = write(OUTPUT, features, buildings, origin)
+    names = list(outlines)
+    tree = shapely.STRtree(list(outlines.values()))
+
+    OUTPUT.mkdir(exist_ok=True)
+    for old in OUTPUT.glob("*.bin"):
+        old.unlink()
+    squares, peaks, blocks, size = [], {}, 0, 0
+    for (x, y), inside in squares_of(features).items():
+        key = f"{x}-{y}"
+        lng, lat = TO_LNG_LAT.transform((x + 0.5) * SQUARE, (y + 0.5) * SQUARE)
+        origin = (round(lng, 6), round(lat, 6))
+        own = [outlines[f["properties"]["id"]] for f in inside if f["properties"]["id"] in outlines]
+        near = tree.query(shapely.box(*shapely.total_bounds(own)).buffer(NEARBY))
+        neighbours = {names[i]: outlines[names[i]] for i in sorted(near)}
+        buildings, plain = collect(inside, solids, neighbours, origin)
+        tops = write(OUTPUT / f"{key}.bin", inside, buildings, origin)
+        for feature, (surfaces, _) in zip(inside, buildings):
+            if feature["properties"]["id"] in landmarks.IDS:
+                peaks[feature["properties"]["id"]] = peak(surfaces, origin)
+        squares.append((key, origin, inside, [top * STEP_UP for top in tops]))
+        blocks += plain
+        size += (OUTPUT / f"{key}.bin").stat().st_size
+    overview.write(OVERVIEW, squares, peaks)
+
+    # Without windows: from afar nobody sees them.
+    origin = squares[len(squares) // 2][1]
+    known = [feature for feature in features if feature["properties"]["id"] in landmarks.IDS]
+    near = {f["properties"]["id"]: outlines[f["properties"]["id"]] for f in known if f["properties"]["id"] in outlines}
+    buildings, _ = collect(known, solids, near, origin)
+    write(LANDMARKS, known, [(surfaces, []) for surfaces, _ in buildings], origin, STEP_ACROSS_LANDMARKS)
     print(
-        f"{len(buildings)} buildings, {blocks} of them as plain blocks, {corners} corners, "
-        f"{OUTPUT.stat().st_size / 1e6:.1f} MB in {OUTPUT.relative_to(ROOT)}"
+        f"{len(features)} buildings, {blocks} of them as plain blocks, in {len(squares)} squares "
+        f"of {size / 1e6:.1f} MB together, and an overview of {OVERVIEW.stat().st_size / 1e3:.0f} KB"
     )
 
 

@@ -1,10 +1,9 @@
 import type { Map } from 'maplibre-gl';
-import type { BuildingCollection } from '../data/buildings';
 import { landmarkOf, type Landmark } from '../data/landmarks';
+import type { Overview } from '../data/overview';
 import type { Places } from '../data/places';
 import { riseAtProgress, riseStartProgress, type RiseTiming } from '../time/rise';
-import { highestPoint, type Shapes } from './shapes';
-import { toScreen } from './shapes-layer';
+import { toScreen } from './projection';
 
 /** Pixels between a roof and its name. */
 const POLE = 18;
@@ -34,18 +33,17 @@ interface Box {
  */
 export function addNames(
   map: Map,
-  { features }: BuildingCollection,
+  { buildings: { features }, tops, peaks }: Overview,
   landmarks: Landmark[],
   places: Places,
   timing: RiseTiming,
-  shapes: Shapes | null,
   endYear: number,
 ): Names {
   const container = map.getContainer();
   let tapped: (id: string, point: { x: number; y: number }) => void = () => {};
   let now = 0;
   let today = false;
-  const byId = new globalThis.Map(features.map((feature) => [feature.properties.id, feature]));
+  const byId = new globalThis.Map(features.map((feature, i) => [feature.properties.id, { ...feature, top: tops[i]! }]));
   const wanted = [
     ...landmarks.map(({ name, ids }) => ({ name, id: ids[0]!, landmark: true })),
     ...Object.entries(places)
@@ -56,8 +54,8 @@ export function addNames(
   const names = wanted.flatMap(({ name, id, landmark }) => {
     const feature = byId.get(id);
     if (!feature) return [];
-    const { geometry, properties } = feature;
-    const { year, height } = properties;
+    const { geometry, properties, top } = feature;
+    const { year } = properties;
     const corners =
       geometry.type === 'Polygon' ? geometry.coordinates.flat() : geometry.coordinates.flat(2);
     const middle = (axis: 0 | 1) => {
@@ -65,9 +63,7 @@ export function addNames(
       return (Math.min(...values) + Math.max(...values)) / 2;
     };
     // A tower can stand at one end. An ordinary house gets its name in the middle.
-    const top = landmark && shapes ? highestPoint(shapes, id) : null;
-    const number = shapes ? shapes.ids.indexOf(id) : -1;
-    const roof = shapes && number >= 0 ? shapes.tops[number]! * shapes.stepUp : height;
+    const peak = landmark ? peaks[id] : undefined;
 
     const element = document.createElement('button');
     element.type = 'button';
@@ -79,9 +75,8 @@ export function addNames(
     const mark = {
       element,
       landmark,
-      origin: top ? shapes!.origin : ([middle(0), middle(1)] as [number, number]),
-      // Metres east, north and up of the origin.
-      spot: top ?? ([0, 0, roof] as const),
+      origin: peak ?? ([middle(0), middle(1)] as [number, number]),
+      top,
       start: year === null ? -Infinity : riseStartProgress(id, year, timing),
       // Letters do not change, so measuring once is enough.
       size: null as { width: number; height: number } | null,
@@ -96,17 +91,17 @@ export function addNames(
     const taken: Box[] = [];
     const close = today && map.getZoom() >= PLACES_FROM_ZOOM;
     for (const mark of names) {
-      const { element, landmark, origin, spot, start } = mark;
+      const { element, landmark, origin, start } = mark;
       if (!landmark && !close) {
         element.hidden = true;
         continue;
       }
       const amount = riseAtProgress(start, now, timing.duration);
       const m = toScreen(matrix, origin);
-      const [x, y, z] = [spot[0], spot[1], spot[2] * amount];
-      const depth = m[3]! * x + m[7]! * y + m[11]! * z + m[15]!;
-      const across = (m[0]! * x + m[4]! * y + m[8]! * z + m[12]!) / depth;
-      const up = (m[1]! * x + m[5]! * y + m[9]! * z + m[13]!) / depth;
+      const roof = mark.top * amount;
+      const depth = m[11]! * roof + m[15]!;
+      const across = (m[8]! * roof + m[12]!) / depth;
+      const up = (m[9]! * roof + m[13]!) / depth;
       const inView = amount > 0 && depth > 0 && Math.abs(across) < 1 && Math.abs(up) < 1;
       element.hidden = !inView;
       if (!inView) continue;

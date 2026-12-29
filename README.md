@@ -26,7 +26,10 @@ Every push to `main` is tested, built and published to GitHub Pages
 | `config/events.json` | What happened in the city: year, headline, one sentence, and the page that confirms it. Belongs to the place |
 | `config/landmarks.json` | The landmarks: name, building ids, a fact, and the page that confirms it |
 | `src/config.ts` | Other settings: play time, rise time, addresses |
-| `public/data/buildings.geojson` | The buildings, in the format below |
+| `public/data/buildings.geojson` | The buildings, in the format below. The pipeline and the tests read it, the page does not |
+| `public/data/overview.bin` | The same buildings in a compact form, which the page loads first |
+| `public/data/shapes/` | Real walls and roofs in squares of 250 m, loaded when the camera comes near |
+| `public/data/landmarks.bin` | Real walls and roofs of the landmarks, for the view from afar |
 | `public/data/places.json` | Building id to the cafés, churches, museums and so on in it today, from OpenStreetMap (ODbL), with the date of the data |
 | `public/data/addresses.json` | Building id to address, for the tap card. Buildings without a registered address, such as sheds, are not in it |
 | `pipeline/` | Python scripts that build these files, and the report they write |
@@ -44,9 +47,11 @@ Every push to `main` is tested, built and published to GitHub Pages
 | `config/trams.json` | Tram lines: colours, routes and dates, with sources |
 | `src/map/trams.ts`, `tram-signs.ts` | Draws the tram lines and their stop signs by year |
 | `src/map/drift.ts` | Turns the camera slowly while time plays |
-| `src/map/shapes.ts` | Reads the real walls and roofs and turns them into one mesh |
-| `src/map/shapes-layer.ts` | Draws that mesh on the map with WebGL, rising by year |
-| `src/map/buildings-layer.ts` | Picks the real shapes, or plain blocks when they cannot load |
+| `src/map/shapes.ts` | Reads a square of real walls and roofs and turns it into a mesh |
+| `src/map/blocks.ts` | Makes plain blocks from the outlines, for far away |
+| `src/map/detail.ts` | Decides per square: blocks or real shapes, and what to load first |
+| `src/map/shape-store.ts` | Loads the squares, a few at a time |
+| `src/map/shapes-layer.ts` | Draws the squares on the map with WebGL, rising by year |
 | `src/map/names.ts` | The names above the roofs: landmarks, and today's cafés and so on from close by |
 | `src/map/selection.ts` | Finds a tapped building |
 | `src/street/connect.ts` | The street view: opening, closing, and where a visitor lands |
@@ -99,13 +104,19 @@ records are left out.
 
 ## Shapes on the map
 
-`public/data/shapes.bin` holds the walls and roofs of every building (3DBAG,
-detail level 2.2), about 1.7 MB. `pipeline/shapes.py` describes and writes the
-format. Corners are rounded to 5 cm. Buildings that 3DBAG has no shape for are
+`public/data/shapes/` holds the walls and roofs of every building (3DBAG, detail
+level 2.2) in squares of 250 m, about 70 KB each. Squares lie on the Dutch grid, and
+a building is in the square that holds its middle. `pipeline/shapes.py` describes and
+writes the format. The page draws all buildings as plain blocks from `overview.bin`.
+A square gets its real shapes, windows and outlines once a metre in it is at least one
+pixel on the screen (`src/map/detail.ts`), so the amount to load depends on the view
+and not on the size of the area. Landmarks keep their real shape from afar.
+
+Corners are rounded to 5 cm. Buildings that 3DBAG has no shape for are
 plain blocks. Windows are made up: they are drawn on walls that stand free, in as
 many rows as the registered number of floors. The shapes are today's: a building keeps them from the year it
-rises, also if its roof was changed later. Its buildings must match
-`buildings.geojson`, and `npm test` checks that.
+rises, also if its roof was changed later. The buildings in the
+squares and in the overview must match `buildings.geojson`, and `npm test` checks that.
 
 ## Landmarks
 
@@ -220,9 +231,6 @@ A GeoJSON `FeatureCollection` of polygons in longitude/latitude. Each feature ha
 | `use` | string[] | |
 
 Years before 1200 or after today are stand-ins (1005, 9999) and count as unknown.
-
-A made-up file must have `"sample": true` at the top level, which shows the "made
-up" label. Real data leaves it out.
 
 ## Ground map
 

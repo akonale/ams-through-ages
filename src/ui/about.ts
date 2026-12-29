@@ -2,7 +2,7 @@ import { ERAS, UNKNOWN_COLOR } from '../map/eras';
 import { find } from './dom';
 
 /** The panel with the colour key and the credits. */
-export function connectAbout(sample: boolean): void {
+export function connectAbout(): void {
   const dialog = find<HTMLDialogElement>('about');
 
   find('eras').append(
@@ -13,8 +13,6 @@ export function connectAbout(sample: boolean): void {
       return item;
     }),
   );
-  // Never credit a source for buildings that did not come from it.
-  for (const item of dialog.querySelectorAll(sample ? '[data-real]' : '[data-sample]')) item.remove();
 
   find('about-open').addEventListener('click', () => dialog.showModal());
   find('about-close').addEventListener('click', () => dialog.close());
