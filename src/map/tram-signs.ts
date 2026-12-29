@@ -8,6 +8,8 @@ const ROW = 20;
 const SQUARE = 14;
 const PADDING = 3;
 const POLE = 16;
+/** More lines than this stand in two columns. */
+const MOST_ROWS = 4;
 /** Load this font before drawing, or the numbers fall back to a plain one. */
 export const SIGN_FONT = '700 14px "Alegreya Sans", sans-serif';
 /** Line 13 has squares inside each other. Each ring is this share of the whole. */
@@ -24,8 +26,11 @@ export function drawSign(lines: SignLine[], scale: number): ImageData {
   const context = canvas.getContext('2d', { willReadFrequently: true })!;
   context.font = SIGN_FONT;
   const text = Math.max(...lines.map(({ line }) => context.measureText(line).width));
-  const width = Math.ceil(PADDING * 3 + SQUARE + text + 3);
-  const height = lines.length * ROW + PADDING;
+  const columns = lines.length > MOST_ROWS ? 2 : 1;
+  const rows = Math.ceil(lines.length / columns);
+  const column = Math.ceil(PADDING * 3 + SQUARE + text + 3);
+  const width = column * columns;
+  const height = rows * ROW + PADDING;
   canvas.width = width * scale;
   canvas.height = (height + POLE) * scale;
   context.scale(scale, scale);
@@ -39,13 +44,14 @@ export function drawSign(lines: SignLine[], scale: number): ImageData {
   context.font = SIGN_FONT;
   context.textBaseline = 'middle';
   lines.forEach((line, i) => {
-    const top = i * ROW + (ROW + PADDING - SQUARE) / 2;
+    const left = Math.floor(i / rows) * column;
+    const top = (i % rows) * ROW + (ROW + PADDING - SQUARE) / 2;
     context.save();
-    context.translate(PADDING + 1, top);
+    context.translate(left + PADDING + 1, top);
     drawSquare(context, line);
     context.restore();
     context.fillStyle = '#ffffff';
-    context.fillText(line.line, PADDING * 2 + SQUARE + 2, top + SQUARE / 2 + 1);
+    context.fillText(line.line, left + PADDING * 2 + SQUARE + 2, top + SQUARE / 2 + 1);
   });
   return context.getImageData(0, 0, canvas.width, canvas.height);
 }
