@@ -3,7 +3,8 @@
 The inner city of Amsterdam, building itself. Press play and about 400 years pass in
 60 seconds, with each surviving building rising in the year it was built.
 
-The buildings are real: every building in the inner city that still stands today,
+The buildings are real: every building in the inner city, around the Museumplein and on the waterfront of Noord
+that still stands today,
 from open Dutch registers. See `pipeline/report.md` for the counts.
 
 ## Run it
@@ -23,6 +24,7 @@ Every push to `main` is tested, built and published to GitHub Pages
 | Path | What it does |
 |---|---|
 | `config/place.json` | The place: name, CBS neighbourhood codes, which of them have a street view, bounding box, camera, first year. Change this to switch to another area, then run the pipeline |
+| `config/area.json` | The outline of the map and the wider ones where it dissolves in mist. `pipeline/outline.py` writes it |
 | `config/events.json` | What happened in the city: year, headline, one sentence, and the page that confirms it. Belongs to the place |
 | `config/landmarks.json` | The landmarks: name, building ids, a fact, and the page that confirms it |
 | `src/config.ts` | Other settings: play time, rise time, addresses |
@@ -78,11 +80,12 @@ last less than a second. In a long decade, keep events a few years apart.
 ```
 pip install -r pipeline/requirements.txt
 python3 pipeline/build.py                  # rewrites the data file and the report
+python3 pipeline/outline.py                # rewrites the outline of the map, run after build.py
 python3 pipeline/places.py                 # rewrites today's names of cafés, churches and so on, run after build.py
 python3 pipeline/addresses.py              # rewrites the addresses, run after build.py
 python3 pipeline/shapes.py                 # rewrites the shapes on the map, run after build.py
 python3 pipeline/street.py                 # rewrites the street view data
-python3 pipeline/canals.py                 # rewrites the canals and the city wall, run after build.py
+python3 pipeline/canals.py                 # rewrites the canals and the city wall, run after outline.py
 python3 pipeline/trams.py                  # rewrites the tram lines
 python3 pipeline/bridges.py                # rewrites the bridges, run after canals.py
 python3 -m unittest discover pipeline      # tests of the cleaning rules
@@ -137,8 +140,8 @@ the facts in `source`. After a change, run `build.py`, `shapes.py` and `street.p
 
 `public/data/canals.geojson` holds each canal as polygons, and
 `public/data/city-wall.geojson` the wall of 1613. `public/data/fields.geojson` is the
-farmland that the city grew over, in two steps (`laidOut`): 1612 for the Jordaan and the
-western canals, 1658 for the rest of the ring. `src/map/old-city.ts` draws them. The
+farmland that the city grew over, in steps (`laidOut`): 1612 for the Jordaan and the
+western canals, 1658 for the rest of the ring, 1872 for the Museumplein and 1877 for Noord. `src/map/old-city.ts` draws them. The
 fields lie on top of today's streets until their year. The town inside the Singel is
 taken as laid out before 1600.
 
@@ -165,6 +168,10 @@ these are estimates:
 - **The moat** in the south gets its 60 m until 1875. That year is an estimate.
 - **The wall** follows the Marnixstraat, 20 m wide and 5 m high. Its bastions,
   mills and gates are left out.
+- **The Museumplein** turns from fields to streets in 1872, the year of its oldest row of
+  houses today. The source only says that the P.C. Hooftstraat got its name in 1876.
+- **Noord** stays a meadow until 1877, when the city border moved to the north bank. Its
+  shore is today's: the land won there between 1832 and 1879 is not shown as water.
 - **Not there yet:** the wall south and east of the Leidsegracht, the Houtgracht and
   Leprozengracht (Waterlooplein), the Nieuwe Looiersgracht, and the land won in the
   Westerdok.

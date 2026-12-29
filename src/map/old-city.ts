@@ -15,6 +15,8 @@ const FIELDS = 'fields';
 const FIELD_COLOR = '#dfe0b4';
 /** Grass on an earth bank. */
 const WALL_COLOR = '#b4bf86';
+/** Further away the letters are wider than the canals. */
+const NAMES_FROM_ZOOM = 14;
 /** Smaller changes than this cannot be seen. */
 const VISIBLE_CHANGE = 0.01;
 const CREDITS = 'BGT / Kadaster';
@@ -108,6 +110,7 @@ export function addOldCity(
       id: NAMES,
       type: 'symbol',
       source: NAMES,
+      minzoom: NAMES_FROM_ZOOM,
       layout: {
         'symbol-placement': 'line',
         'symbol-spacing': 350,
