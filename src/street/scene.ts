@@ -26,7 +26,9 @@ import { fetchUnzipped } from '../data/unzip';
 import { readCell, type Cell, type StreetBuilding } from './cell';
 import { buildCanal, openToCanals, type CanalMesh } from './canal-meshes';
 import { pavedAt } from './laid-out';
-import { distance, findViewpoint, lookAt } from './viewpoint';
+import { buildMonument } from './monuments';
+import { distance, findViewpoint, lookAt, type Surroundings } from './viewpoint';
+import type { Monument } from '../data/monuments';
 import { isInside, type OldCanal, type OldCanals } from './old-canals';
 import { buildEdges, buildGround, buildHouses, LEVEL, markLaidOut, startOf } from './geometry';
 import {
@@ -47,6 +49,8 @@ import type { Spot, StreetIndex, WalkMap } from './walk-map';
 export const EYE_HEIGHT = 1.7;
 /** Squares are loaded a little beyond where the mist hides everything. */
 const MIST_END = 250;
+/** Metres from the middle of a monument to its outer steps. */
+const MONUMENT_REACH = 18;
 const LOAD_REACH = 230;
 const DROP_REACH = 420;
 const LOADS_AT_ONCE = 4;
@@ -105,6 +109,7 @@ export class StreetScene {
     leaf: createLeafMaterial(createTreeTexture()),
   };
   private readonly treeShapes = [11, 23, 42].map(createTreeGeometry);
+  private readonly monuments = new Map<string, { spot: Spot; monument: Monument }>();
   private readonly loads = new Set<Promise<unknown>>();
   private readonly cells = new Map<string, LoadedCell | 'loading' | 'failed'>();
   private readonly available: Set<string>;
@@ -284,21 +289,11 @@ export class StreetScene {
     );
     const roof = all[Math.floor(all.length / 2)]!.height;
 
-    // The time controls push the middle of the view up. Some sky above the top looks better.
-    const half = Math.tan((this.camera.fov * Math.PI) / 360);
-    const free = 1 - this.covered / this.renderer.getSize(new Vector2()).y;
-    const roomAbove = Math.atan(half * free * 0.85);
-
+    const roomAbove = this.roomAbove();
     const sight = { corners, middle, peak, top, roomAbove };
     const chosen = standAt && walk.nearest(standAt);
     if (chosen) return lookAt(chosen, sight);
 
-    const trees = this.loadedCells().flatMap(({ cell, group }) =>
-      Array.from({ length: cell.trees.length / 2 }, (_, i): Spot => [
-        group.position.x + cell.trees[i * 2]! / 100,
-        -group.position.z + cell.trees[i * 2 + 1]! / 100,
-      ]),
-    );
     // Nothing may have been drawn yet, and until then the squares do not know their place.
     this.scene.updateMatrixWorld();
     const eye = new Vector3();
@@ -326,17 +321,75 @@ export class StreetScene {
         });
         return seen.length / points.length;
       },
-      treesBetween: (from, to) => {
-        const length = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1;
-        const [dx, dy] = [(to[0] - from[0]) / length, (to[1] - from[1]) / length];
-        return trees.filter(([x, y]) => {
-          const along = (x - from[0]) * dx + (y - from[1]) * dy;
-          const beside = Math.abs((x - from[0]) * dy - (y - from[1]) * dx);
-          // A tree close by hides much more than its own width.
-          return along > 0 && along < length && beside < Math.max(2.5, along < 16 ? along * 0.5 : 0);
-        }).length;
-      },
+      treesBetween: this.countTrees(),
     });
+  }
+
+  /** Puts a monument on the ground. It rises in its year, like a building. */
+  addMonument(monument: Monument, [east, north]: Spot): void {
+    const mesh = new Mesh(buildMonument(monument, this.timing), this.materials.house);
+    mesh.customDepthMaterial = this.materials.houseShadow;
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.position.set(east, 0, -north);
+    this.scene.add(mesh);
+    this.monuments.set(monument.name, { spot: [east, north], monument });
+  }
+
+  /** Where to stand for a good view of a monument, or null if there is none by that name. */
+  viewOfMonument(name: string, walk: WalkMap): View | null {
+    const found = this.monuments.get(name);
+    if (!found) return null;
+    const { spot, monument } = found;
+    const corners = [0, 1, 2, 3, 4, 5, 6, 7].map((i): Spot => {
+      const angle = (i / 4) * Math.PI;
+      return [spot[0] + Math.cos(angle) * MONUMENT_REACH, spot[1] + Math.sin(angle) * MONUMENT_REACH];
+    });
+    const sight = {
+      corners,
+      middle: spot,
+      peak: spot,
+      top: monument.height,
+      roomAbove: this.roomAbove(),
+    };
+    this.scene.updateMatrixWorld();
+    const eye = new Vector3();
+    const aim = new Vector3();
+    return findViewpoint(sight, walk, {
+      visible: ([east, north]) => {
+        eye.set(east, EYE_HEIGHT, -north);
+        aim.set(spot[0], monument.height * 0.4, -spot[1]).sub(eye).normalize();
+        this.raycaster.set(eye, aim);
+        return this.firstBuilding(distance([east, north], spot)) ? 0 : 1;
+      },
+      treesBetween: this.countTrees(),
+    });
+  }
+
+  /** How far above the middle of the view the top of a building may be, as an angle. */
+  private roomAbove(): number {
+    // The time controls push the middle of the view up. Some sky above the top looks better.
+    const half = Math.tan((this.camera.fov * Math.PI) / 360);
+    const free = 1 - this.covered / this.renderer.getSize(new Vector2()).y;
+    return Math.atan(half * free * 0.85);
+  }
+
+  private countTrees(): Surroundings['treesBetween'] {
+    const trees = this.loadedCells().flatMap(({ cell, group }) =>
+      Array.from({ length: cell.trees.length / 2 }, (_, i): Spot => [
+        group.position.x + cell.trees[i * 2]! / 100,
+        -group.position.z + cell.trees[i * 2 + 1]! / 100,
+      ]),
+    );
+    return (from, to) => {
+      const length = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1;
+      const [dx, dy] = [(to[0] - from[0]) / length, (to[1] - from[1]) / length];
+      return trees.filter(([x, y]) => {
+        const along = (x - from[0]) * dx + (y - from[1]) * dy;
+        const beside = Math.abs((x - from[0]) * dy - (y - from[1]) * dx);
+        // A tree close by hides much more than its own width.
+        return along > 0 && along < length && beside < Math.max(2.5, along < 16 ? along * 0.5 : 0);
+      }).length;
+    };
   }
 
   /** Waits until the squares right around a place are there. */

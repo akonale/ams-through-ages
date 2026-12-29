@@ -7,6 +7,7 @@ import { connectWalking } from './walking';
 import { fetchUnzipped } from '../data/unzip';
 import type { CanalCollection, FieldCollection } from '../data/canals';
 import { landmarkOf } from '../data/landmarks';
+import { MONUMENTS } from '../data/monuments';
 import type { Places } from '../data/places';
 import { createLaidOut } from './laid-out';
 import { OldCanals } from './old-canals';
@@ -33,7 +34,7 @@ export interface StreetOptions {
 
 export interface StreetPlace {
   at: Spot;
-  /** The building to look at, or null for a square or a neighbourhood. */
+  /** The building or monument to look at, or null for a square or a neighbourhood. */
   id: string | null;
 }
 
@@ -103,7 +104,8 @@ export function connectStreet(map: MapLibreMap, clock: Clock, options: StreetOpt
       }
       const standAt = target?.id ? landmarkOf(target.id)?.standAt : undefined;
       const view = target?.id
-        ? (scene.viewOf(target.id, walk, standAt && projection.toLocal(standAt)) ?? viewOf(projection.toLocal(target.at), index, walk))
+        ? (scene.viewOf(target.id, walk, standAt && projection.toLocal(standAt)) ??
+          scene.viewOfMonument(target.id, walk) ?? viewOf(projection.toLocal(target.at), index, walk))
         : viewAlong(projection.toLocal(target?.at ?? [east, north]), map.getBearing(), index, walk);
       if (!view) return;
       const [lng, lat] = projection.toLngLat(view.spot);
@@ -262,9 +264,12 @@ async function loadStreet(
   );
   const walk = new WalkMap(bits, index.walk);
   walk.isWater = (spot) => oldCanals.covers(spot);
+  const laidOut = createLaidOut(fields, projection.toLocal);
+  const scene = new StreetScene(index, dataUrl, timing, currentYear, oldCanals, laidOut);
+  for (const monument of MONUMENTS) scene.addMonument(monument, projection.toLocal(monument.at));
   return {
     index,
-    scene: new StreetScene(index, dataUrl, timing, currentYear, oldCanals, createLaidOut(fields, projection.toLocal)),
+    scene,
     walk,
     oldCanals,
     projection,

@@ -23,7 +23,7 @@ function styleOf({ id, use }: StreetBuilding): number {
 }
 
 /** Kinds of surfaces that are not walls. The shader knows them too. */
-const ROOF = -1;
+export const ROOF = -1;
 const CROWN = -2;
 
 /** Tells the shader when the streets came to this ground. */
