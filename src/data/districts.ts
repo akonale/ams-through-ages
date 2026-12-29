@@ -1,6 +1,6 @@
 import districts from '../../config/districts.json';
 
-/** A part of the city that people know by name. It has no building of its own. */
+/** A place that people know by name, but that is not a building: a square or a part of the city. */
 export interface District {
   name: string;
   /** Longitude and latitude of its middle. */
