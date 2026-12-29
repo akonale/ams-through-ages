@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry } from 'three';
+import { landmarkOf } from '../data/landmarks';
 import { riseStartProgress, hash01, type RiseTiming } from '../time/rise';
 import { FACADE_SIZE, type Cell, type StreetBuilding } from './cell';
 
@@ -12,6 +13,24 @@ const ALWAYS = -10;
 
 export function startOf({ id, year }: StreetBuilding, timing: RiseTiming): number {
   return year === null ? ALWAYS : Math.max(ALWAYS, riseStartProgress(id, year, timing));
+}
+
+/** How the shader dresses a building: 0 house, 1 with a shop front, 2 large landmark, 3 church. */
+function styleOf({ id, use }: StreetBuilding): number {
+  const landmark = landmarkOf(id);
+  if (landmark?.windows) return landmark.windows === 'church' ? 3 : 2;
+  return use.includes('winkelfunctie') || use.includes('bijeenkomstfunctie') ? 1 : 0;
+}
+
+/** Kinds of surfaces that are not walls. The shader knows them too. */
+export const ROOF = -1;
+const CROWN = -2;
+
+/** Tells the shader when the streets came to this ground. */
+export function markLaidOut(geometry: BufferGeometry, year: number): BufferGeometry {
+  if (year === 0) return geometry;
+  const count = geometry.getAttribute('position').count;
+  return geometry.setAttribute('laid', new BufferAttribute(new Float32Array(count).fill(year), 1));
 }
 
 /**
@@ -34,7 +53,8 @@ export function buildHouses(cell: Cell, timing: RiseTiming): BufferGeometry | nu
     seed: hash01(`${building.id}look`),
     year: building.year ?? 0,
     floors: building.floors ?? 0,
-    shop: building.use.includes('winkelfunctie') || building.use.includes('bijeenkomstfunctie'),
+    style: styleOf(building),
+    crownFrom: landmarkOf(building.id)?.crown?.from ?? Infinity,
   }));
 
   let corner = 0;
@@ -63,6 +83,9 @@ export function buildHouses(cell: Cell, timing: RiseTiming): BufferGeometry | nu
     } else {
       [nx, ny, nz] = surfaceNormal(position, index, triangle, triangles);
     }
+    let lowest = Infinity;
+    for (let i = corner; i < corner + corners; i++) lowest = Math.min(lowest, position[i * 3 + 1]!);
+    const roof = lowest >= building.crownFrom - 0.1 ? CROWN : ROOF;
     for (let i = corner; i < corner + corners; i++) {
       normal.set([nx, ny, nz], i * 3);
       if (isWall) {
@@ -81,9 +104,9 @@ export function buildHouses(cell: Cell, timing: RiseTiming): BufferGeometry | nu
       house.set([building.start, building.top, building.seed, building.year], i * 4);
       look.set(
         [
-          isWall ? cell.facades[facade + 1]! : -1,
+          isWall ? cell.facades[facade + 1]! : roof,
           building.floors,
-          building.shop ? 1 : 0,
+          building.style,
           cell.surfaces[s + 3]!,
         ],
         i * 4,

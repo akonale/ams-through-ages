@@ -23,8 +23,8 @@ export const shared = {
   now: { value: 1 },
   /** How long a building rises, as a share of the playback. */
   duration: { value: 0.025 },
-  /** 0 is meadow, 1 is a paved street. */
-  paved: { value: 1 },
+  /** The year shown, for ground that was meadow until its streets were laid out. */
+  year: { value: 9999 },
   time: { value: 0 },
   mist: { value: MIST },
   sun: { value: SUN },
@@ -92,6 +92,16 @@ const RISE = /* glsl */ `
   float raise(float y, float amount, float top) {
     if (amount <= 0.0) return -60.0;
     return amount < 1.0 ? y - top * (1.0 - amount) : y * amount;
+  }
+`;
+
+/** The same as pavedAt() in laid-out.ts. Ground without a year is always paved. */
+const PAVED = /* glsl */ `
+  uniform float year;
+  attribute float laid;
+  flat varying float paved;
+  float pavedNow() {
+    return laid < 1.0 ? 1.0 : clamp((year - laid) / 6.0, 0.0, 1.0);
   }
 `;
 
@@ -197,12 +207,42 @@ const HOUSE_LOOK = /* glsl */ `
     return pick3(srgb(218., 198., 166.), srgb(190., 170., 148.), srgb(206., 158., 118.), s);
   }
 
+  /** Tall windows with a round top, and buttresses between them. */
+  vec3 churchWall(vec2 p, vec3 base, vec3 brick, vec2 pixel, bool front, out float glass) {
+    float width = vWall.y, eaves = vWall.z;
+    vec3 stone = srgb(214., 206., 188.);
+    base = mix(base, srgb(112., 110., 106.), (1.0 - smoothstep(0.9 - pixel.y, 0.9 + pixel.y, p.y)) * 0.8);
+    base = mix(base, stone, rect(vec2(0.5, p.y), vec2(0.0, eaves - 0.5), vec2(1.0, eaves), vec2(0.001, pixel.y)));
+    glass = 0.0;
+    float bays = max(1.0, floor(width / 5.2 + 0.3));
+    float cell = width / bays;
+    float column = clamp(floor(p.x / cell), 0.0, bays - 1.0);
+    vec2 q = vec2(p.x - (column + 0.5) * cell, p.y);
+    float half_ = min(1.25, cell * 0.27);
+    float low = eaves * 0.24, spring = eaves * 0.82 - half_;
+    float soft = max(pixel.x, pixel.y);
+    // Distance to an upright shape with a round top; below 0 is inside.
+    float arch = q.y > spring ? length(vec2(q.x, q.y - spring)) - half_ : max(abs(q.x) - half_, low - q.y);
+    bool door = front && column == floor(bays * 0.5);
+    if (door && q.y < low + 0.2) {
+      float leaf = 1.0 - smoothstep(-soft, soft, max(abs(q.x) - min(1.1, half_), q.y - min(3.2, low - 0.4)));
+      return mix(base, srgb(52., 62., 50.), leaf);
+    }
+    base = mix(base, stone, (1.0 - smoothstep(-soft, soft, arch - 0.22)) * 0.85);
+    glass = 1.0 - smoothstep(-soft, soft, arch + 0.04);
+    vec2 bars = abs(fract(vec2(q.x / 0.62 + 0.5, q.y / 0.8)) - 0.5) * vec2(0.62, 0.8);
+    float bar = max(1.0 - smoothstep(0.03, 0.03 + soft, 0.31 - bars.x), 1.0 - smoothstep(0.02, 0.02 + soft, 0.4 - bars.y));
+    glass *= 1.0 - 0.8 * bar * (1.0 - smoothstep(0.1, 0.3, soft));
+    return base;
+  }
+
   vec3 houseColor(out float glass, out float warm) {
     glass = 0.0;
     warm = 0.0;
     float year = vHouse.w, seed = vHouse.z, kind = vLook.x;
     float tint = 0.92 + 0.16 * fract(seed * 31.7);
 
+    if (kind < -1.5) return srgb(48., 104., 168.); // The crown on a tower.
     if (kind < -0.5) {
       // Roofs: tiles on a slope, gravel when flat.
       if (year < 1.0) return srgb(188., 200., 202.);
@@ -241,8 +281,12 @@ const HOUSE_LOOK = /* glsl */ `
     if (kind < 0.5 || width < 1.5 || eaves < 2.2) return base;
 
     bool front = kind > 1.5;
-    float floors = vLook.y > 0.5 ? vLook.y : floor(eaves / 3.0 + 0.5);
-    floors = clamp(floors, ceil(eaves / 4.4), max(1.0, floor(eaves / 2.35)));
+    // Churches: one row of tall arched windows. Other large landmarks: high storeys.
+    bool church = vLook.z > 2.5;
+    bool grand = vLook.z > 1.5 && !church;
+    if (church && eaves > 5.0) return churchWall(p, base, brick, pixel, front, glass);
+    float floors = vLook.y > 0.5 ? vLook.y : floor(eaves / (grand ? 5.0 : 3.0) + 0.5);
+    floors = clamp(floors, ceil(eaves / (grand ? 6.5 : 4.4)), max(1.0, floor(eaves / 2.35)));
     float storey = eaves / floors;
     float level = min(floors - 1.0, floor(v / storey));
 
@@ -254,6 +298,8 @@ const HOUSE_LOOK = /* glsl */ `
     else if (year >= 1945.0) { bay = 2.9; wide = 0.76; sill = 0.32; lintel = 0.86; panes = vec2(2.0, 1.0); }
     else if (year >= 1900.0) { bay = 2.4; wide = 0.72; sill = 0.28; lintel = 0.87; panes = vec2(3.0, 1.0); }
     else if (year >= 1800.0) { bay = 1.9; wide = 0.56; sill = 0.2; lintel = 0.86; panes = vec2(2.0, 2.0); }
+
+    if (grand) { bay = max(bay, 3.0); wide *= 0.85; }
 
     float margin = min(0.35, width * 0.08);
     float inner = width - 2.0 * margin;
@@ -270,7 +316,7 @@ const HOUSE_LOOK = /* glsl */ `
     float doorAt = floor(fract(seed * 17.9) * bays);
     // A door every four bays, so long blocks get several.
     if (front && ground) door = mod(column, 4.0) == mod(doorAt, 4.0);
-    if (front && ground && vLook.z > 0.5 && !door) {
+    if (front && ground && vLook.z > 0.5 && vLook.z < 1.5 && !door) {
       low = vec2(cell * 0.06, 0.55);
       high = vec2(cell * 0.94, storey * 0.84);
       panes = vec2(1.0);
@@ -362,16 +408,18 @@ export function createGroundMaterial(): MeshLambertMaterial {
   return patched(new MeshLambertMaterial(), 'ground', (shader) => {
     shader.vertexShader = replace(shader.vertexShader, {
       common: `#include <common>
+        ${PAVED}
         attribute float kind;
         flat varying float vKind;
         varying vec3 vPlace;`,
       begin_vertex: `#include <begin_vertex>
         vKind = kind;
+        paved = pavedNow();
         vPlace = (modelMatrix * vec4(position, 1.0)).xyz;`,
     });
     shader.fragmentShader = replace(shader.fragmentShader, {
       common: `#include <common>
-        uniform float paved;
+        flat varying float paved;
         flat varying float vKind;
         varying vec3 vPlace;
         ${NOISE}
@@ -414,17 +462,19 @@ export function createEdgeMaterial(): MeshLambertMaterial {
   return patched(new MeshLambertMaterial({ side: DoubleSide }), 'edge', (shader) => {
     shader.vertexShader = replace(shader.vertexShader, {
       common: `#include <common>
+        ${PAVED}
         attribute float kind;
         attribute float along;
         flat varying float vKind;
         varying vec2 vSpot;`,
       begin_vertex: `#include <begin_vertex>
         vKind = kind;
+        paved = pavedNow();
         vSpot = vec2(along, position.y);`,
     });
     shader.fragmentShader = replace(shader.fragmentShader, {
       common: `#include <common>
-        uniform float paved;
+        flat varying float paved;
         flat varying float vKind;
         varying vec2 vSpot;
         ${NOISE}
@@ -460,7 +510,6 @@ export function createLeafMaterial(map: Texture): MeshLambertMaterial {
   return patched(new MeshLambertMaterial({ map, alphaTest: 0.45, side: DoubleSide }), 'leaf', (shader) => {
     shader.vertexShader = replace(shader.vertexShader, {
       common: `#include <common>
-        uniform float paved;
         attribute float shade;
         attribute vec3 center;
         attribute vec3 facing;
@@ -474,8 +523,7 @@ export function createLeafMaterial(map: Texture): MeshLambertMaterial {
           vec3 across = mat3(modelMatrix) * mat3(instanceMatrix) * facing;
           float seen = abs(dot(normalize(toCard), normalize(across)));
           transformed = mix(center, position, smoothstep(0.1, 0.35, seen));
-        }
-        transformed *= smoothstep(0.5, 1.0, paved);`,
+        }`,
     });
     // Leaves let light through, so both sides use the normal that points out of the crown.
     shader.fragmentShader = replace(shader.fragmentShader, {
@@ -503,7 +551,6 @@ export function createWaterMaterial(): ShaderMaterial {
       uniform sampler2D mirror;
       uniform float mirrorAmount;
       uniform float time;
-      uniform float paved;
       uniform vec3 mist;
       uniform vec3 sun;
       varying vec4 vMirror;

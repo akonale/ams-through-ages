@@ -5,7 +5,6 @@ export interface PlaceConfig {
   /** CBS "wijk" codes. The data pipeline keeps the buildings inside them. */
   neighbourhoods: string[];
   /** The ones that also have a street view. */
-  streetView: string[];
   /** west, south, east, north in longitude/latitude */
   bbox: [number, number, number, number];
   /** The zoom follows from the area: the page opens with all of it in view. */

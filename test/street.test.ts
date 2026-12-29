@@ -3,10 +3,13 @@ import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import type { BuildingCollection } from '../src/data/buildings';
 import type { CanalCollection } from '../src/data/canals';
+import { LANDMARKS } from '../src/data/landmarks';
+import { findViewpoint } from '../src/street/viewpoint';
 import { OldCanals } from '../src/street/old-canals';
 import place from '../config/place.json';
 import { FACADE_SIZE, GROUND, readCell } from '../src/street/cell';
-import { hasStreets, pavedAt, viewAlong, viewOf } from '../src/street/connect';
+import { pavedAt } from '../src/street/laid-out';
+import { hasStreets, viewAlong, viewOf } from '../src/street/connect';
 import { buildEdges, buildGround, buildHouses } from '../src/street/geometry';
 import { createProjection, nearestRoad, WalkMap, type StreetIndex } from '../src/street/walk-map';
 import { createPacing } from '../src/time/pacing';
@@ -17,6 +20,9 @@ const unzip = (name: string) => {
   const bytes = gunzipSync(readFileSync(FOLDER + name));
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 };
+const map = JSON.parse(readFileSync('public/data/buildings.geojson', 'utf8')) as {
+  features: BuildingCollection['features'];
+};
 const walk = new WalkMap(new Uint8Array(unzip('walk.bin')), index.walk);
 const projection = createProjection(index.toLocal);
 const timing = { pacing: createPacing([1750], 1600, 2033), startYear: 1600, duration: 0.025 };
@@ -24,14 +30,11 @@ const timing = { pacing: createPacing([1750], 1600, 2033), startYear: 1600, dura
 describe('street view data', () => {
   const cells = index.cells.map((cell) => readCell(unzip(`${cell.join('-')}.bin`), 2026));
 
-  it('has the buildings of the map in its part of the city, with the same year', () => {
-    const map = JSON.parse(readFileSync('public/data/buildings.geojson', 'utf8')) as {
-      features: BuildingCollection['features'];
-    };
+  it('has nearly every building of the map, with the same year', () => {
     const street = new Map(cells.flatMap((c) => c.buildings).map((b) => [b.id, b.year]));
     const known = map.features.filter(({ properties }) => street.has(properties.id));
     // It also has some houses just outside the edge of the map.
-    expect(known.length).toBeGreaterThan(4000);
+    expect(known.length / map.features.length).toBeGreaterThan(0.95);
     expect(known.length / street.size).toBeGreaterThan(0.9);
     for (const { properties } of known) expect(street.get(properties.id)).toBe(properties.year);
   });
@@ -93,7 +96,36 @@ describe('standing in the street', () => {
 
   it('knows which part of the city it covers', () => {
     expect(hasStreets(index, [4.8825, 52.3745])).toBe(true); // Bloemgracht
-    expect(hasStreets(index, [4.8963, 52.3663])).toBe(false); // Rembrandtplein
+    expect(hasStreets(index, [4.8963, 52.3663])).toBe(true); // Rembrandtplein
+    expect(hasStreets(index, [4.8686, 52.3579])).toBe(false); // Vondelpark
+  });
+
+  it('has streets around every landmark', () => {
+    const outlines = new Map(map.features.map((f) => [f.properties.id, f.geometry]));
+    for (const { name, ids } of LANDMARKS) {
+      const geometry = outlines.get(ids[0]!)!;
+      const ring = geometry.type === 'Polygon' ? geometry.coordinates[0]! : geometry.coordinates[0]![0]!;
+      expect(hasStreets(index, ring[0] as [number, number]), name).toBe(true);
+    }
+  });
+
+  it('finds the side of a building that can be seen', () => {
+    const open = new WalkMap(new Uint8Array(25 * 200).fill(255), { step: 1, columns: 200, rows: 200 });
+    const tower = {
+      corners: [[95, 95], [105, 95], [105, 105], [95, 105]] as [number, number][],
+      middle: [100, 100] as [number, number],
+      peak: [100, 100] as [number, number],
+      top: 40,
+      roomAbove: 0.4,
+    };
+    const view = findViewpoint(tower, open, {
+      visible: ([, y]) => (y < 80 ? 1 : 0),
+      treesBetween: () => 0,
+    })!;
+    expect(view.spot[1]).toBeLessThan(80);
+    expect(Math.cos(view.heading)).toBeGreaterThan(0.5); // north, towards the tower
+    expect(view.pitch).toBeGreaterThan(0.2);
+    expect(findViewpoint(tower, open, { visible: () => 0, treesBetween: () => 0 })).toBeNull();
   });
 
   it('knows street names', () => {
@@ -106,8 +138,10 @@ describe('standing in the street', () => {
   });
 
   it('starts as a meadow and gets paved', () => {
-    expect(pavedAt(1600)).toBe(0);
-    expect(pavedAt(1650)).toBe(1);
+    expect(pavedAt(1600, 1612)).toBe(0);
+    expect(pavedAt(1650, 1612)).toBe(1);
+    // The medieval town was there all along.
+    expect(pavedAt(1600, 0)).toBe(1);
   });
 });
 
@@ -140,7 +174,8 @@ describe('canals that are streets today', () => {
       if (!hasStreets(index, projection.toLngLat(center))) continue;
       const quay = map.nearest(center)!;
       expect(old.covers(quay)).toBe(false);
-      expect(Math.hypot(quay[0] - center[0], quay[1] - center[1])).toBeLessThan(12);
+      // The Damrak was some 40 m wide.
+      expect(Math.hypot(quay[0] - center[0], quay[1] - center[1])).toBeLessThan(22);
     }
   });
 });
