@@ -44,7 +44,10 @@ export async function createMap(
     maxZoom: MAX_ZOOM,
     maxPitch: 70,
     // The credits must stay readable, so they start open.
-    attributionControl: { compact: false },
+    attributionControl: {
+      compact: false,
+      customAttribution: '<a href="./how-it-was-made.html">How it was made</a>',
+    },
   });
   map.addControl(new NavigationControl({ visualizePitch: true }), 'top-right');
   map.on('error', (event) => console.warn('Map:', event.error));

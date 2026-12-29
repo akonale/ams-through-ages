@@ -1,0 +1,28 @@
+/* Letters and colours, shared by the map and the page about how it was made. */
+
+/* The numerals of the display face are hard to read: its 1 looks like an I. */
+@font-face {
+  font-family: 'Years';
+  src: url('@fontsource/eb-garamond/files/eb-garamond-latin-500-normal.woff2') format('woff2');
+  font-display: swap;
+  unicode-range: U+30-39;
+}
+
+:root {
+  /* Iron ink on paper. */
+  --ink: #33222a;
+  --ink-soft: #6b5450;
+  --panel: #f3e8cd;
+  --card: #fffaed;
+  --line: #d3c09a;
+  --sun: #f6d35e;
+  /* Dutch printing letters from the 1600s. They have one weight. */
+  --display: 'Years', 'IM Fell DW Pica', Georgia, serif;
+  color: var(--ink);
+  color-scheme: light;
+  font-family: 'Alegreya Sans', system-ui, sans-serif;
+  font-size: 17px;
+  font-weight: 500;
+  font-variant-numeric: lining-nums;
+  line-height: 1.4;
+}
