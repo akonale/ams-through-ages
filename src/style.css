@@ -504,7 +504,7 @@ header p {
 }
 
 #events:has(#event-detail:not([hidden])) li {
-  margin: 0;
+  margin: 0 32px 0 0;
   text-shadow: none;
   cursor: auto;
 }
@@ -579,7 +579,8 @@ header p {
   font-size: 0.9375rem;
 }
 
-#card-close {
+#card-close,
+#event-close {
   position: absolute;
   top: 4px;
   right: 4px;

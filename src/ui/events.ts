@@ -12,7 +12,7 @@ const VISIBLE = 3;
 /**
  * Shows what happened in the city as the years pass. While time plays, the
  * latest headlines move up in a short list. When it stands still, the latest
- * one opens with a sentence and its source.
+ * one opens with a sentence and its source, until the visitor closes it.
  */
 export function connectEvents(clock: Clock, events: CityEvent[], clockEnd: number): void {
   const section = find('events');
@@ -22,6 +22,8 @@ export function connectEvents(clock: Clock, events: CityEvent[], clockEnd: numbe
   const source = find<HTMLAnchorElement>('event-source');
   const years = events.map(({ year }) => year);
   let shown = 0;
+  /** The visitor closed the open event. It returns with the next one, or on play. */
+  let dismissed = false;
 
   function show(count: number): void {
     // Moving on by one event keeps the others, so they can glide up.
@@ -42,12 +44,18 @@ export function connectEvents(clock: Clock, events: CityEvent[], clockEnd: numbe
 
   clock.subscribe(({ year, playing }) => {
     const count = countUpTo(years, year);
+    if (playing || count !== shown) dismissed = false;
     if (count !== shown) show(count);
     // At the end the finished city has the screen to itself.
-    section.hidden = count === 0 || year >= clockEnd;
+    section.hidden = count === 0 || year >= clockEnd || dismissed;
     detail.hidden = playing;
   });
   list.addEventListener('click', () => clock.pause());
+  find('event-close').addEventListener('click', () => {
+    dismissed = true;
+    section.hidden = true;
+    find('play').focus({ preventScroll: true });
+  });
 }
 
 function createItem({ year, title }: CityEvent): HTMLLIElement {
