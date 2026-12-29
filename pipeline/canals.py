@@ -245,7 +245,8 @@ def build(config: dict, buildings: list[dict], water: list[dict], labels: list[d
             # A canal can be older on one side of the city than on the other.
             if not later or polygons(inside).is_empty or known.get("dug", 0) == later["dug"]:
                 continue
-            if name in UNDATED_WATER or (known and known["dug"] < 1600):
+            # One along the edge of a zone was dug in one go, on both sides of the line.
+            if known.get("edge") or name in UNDATED_WATER or (known and known["dug"] < 1600):
                 continue
             pieces_today.append((f"{name}-{zone['id']}", name, inside, later))
             geometry = geometry.difference(regions[zone["id"]])

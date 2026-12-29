@@ -30,7 +30,7 @@
     { "name": "Singelgracht", "dug": 1613, "dugEstimated": false, "dugSource": "wall" },
     { "name": "Herengracht", "dug": 1613, "dugEstimated": false, "dugSource": "museum" },
     { "name": "Leliegracht", "dug": 1613, "dugEstimated": true, "dugSource": "leliegracht" },
-    { "name": "Leidsegracht", "dug": 1615, "dugEstimated": true, "dugSource": "leidsegracht" },
+    { "name": "Leidsegracht", "edge": true, "dug": 1615, "dugEstimated": true, "dugSource": "leidsegracht" },
     { "name": "Prinsengracht", "dug": 1616, "dugEstimated": false, "dugSource": "kannegieter" },
     { "name": "Doorvaart", "dug": 1865, "dugEstimated": true, "dugSource": "wall" },
     { "name": "Keizersgracht", "dug": 1616, "dugEstimated": false, "dugSource": "kannegieter" },

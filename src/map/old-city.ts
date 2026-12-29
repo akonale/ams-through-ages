@@ -13,6 +13,9 @@ export const WALL = 'city-wall';
 const FIELDS = 'fields';
 /** Meadows, between the colour of the parks and that of the land. */
 const FIELD_COLOR = '#dfe0b4';
+const STREET_NAMES = 'transportation_name';
+/** The parts of the ground map with names that belong to a street, a canal or a quarter. */
+const NAMES_OF_TODAY = [STREET_NAMES, 'water_name', 'waterway', 'place'];
 /** Grass on an earth bank. */
 const WALL_COLOR = '#b4bf86';
 /** Smaller changes than this cannot be seen. */
@@ -196,32 +199,32 @@ export function addOldCity(
 
   function createStreetNames(target: Map, all: LayerSpecification[]) {
     const nameLayers = all.flatMap((layer) =>
-      layer.type === 'symbol' && layer['source-layer'] === 'transportation_name'
-        ? [{ id: layer.id, filter: layer.filter }]
+      layer.type === 'symbol' && NAMES_OF_TODAY.includes(layer['source-layer'] ?? '')
+        ? [{ id: layer.id, filter: layer.filter, isStreet: layer['source-layer'] === STREET_NAMES }]
         : [],
     );
     const street = new globalThis.Map(
       named.map(({ properties: { id, name } }) => [id, STREET_TODAY[name] ?? name]),
     );
     let last = '';
-    /** A street has no name on the map while it is still a canal or a field. */
+    /** A street has no name on the map while it is still a canal, and nothing has one in a field. */
     return (openCanals: string[], openFields: string[]) => {
       const key = [...openCanals, ...openFields].join();
       if (key === last) return;
       last = key;
-      const notWater: ExpressionSpecification = [
-        '!',
-        [
-          'any',
-          ['in', ['get', 'name'], ['literal', openCanals.map((id) => street.get(id)!)]],
-          ...fields.features
-            .filter(({ properties: { id } }) => openFields.includes(id))
-            .map(({ geometry }): ExpressionSpecification => ['within', geometry]),
-        ],
+      const inField = fields.features
+        .filter(({ properties: { id } }) => openFields.includes(id))
+        .map(({ geometry }): ExpressionSpecification => ['within', geometry]);
+      const onCanal: ExpressionSpecification = [
+        'in',
+        ['get', 'name'],
+        ['literal', openCanals.map((id) => street.get(id)!)],
       ];
-      for (const { id, filter } of nameLayers) {
-        const both = filter ? (['all', filter, notWater] as ExpressionSpecification) : notWater;
-        target.setFilter(id, key ? both : (filter ?? null));
+      for (const { id, filter, isStreet } of nameLayers) {
+        const early = isStreet ? [onCanal, ...inField] : inField;
+        const there: ExpressionSpecification = ['!', ['any', ...early]];
+        const both = filter ? (['all', filter, there] as ExpressionSpecification) : there;
+        target.setFilter(id, early.length ? both : (filter ?? null));
       }
     };
   }

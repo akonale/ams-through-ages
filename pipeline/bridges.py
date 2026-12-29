@@ -97,9 +97,24 @@ def main() -> None:
         for m in config["moats"]
     }
 
-    def first_year(canal: str) -> int:
-        """No register says when a bridge was built, so it comes with the canal as it is now."""
-        return max(narrowed.get(canal) or dug[canal] or 0, place["startYear"])
+    fields = [
+        (to_grid(f["geometry"]), f["properties"]["laidOut"])
+        for f in json.loads((data / "fields.geojson").read_text())["features"]
+    ]
+    # Bridges to the station island came with the island.
+    fields += [
+        (to_grid(f["geometry"]), f["properties"]["filledUntil"])
+        for f in features
+        if f["properties"]["kind"] == "filled" and f["properties"]["line"] is None
+    ]
+
+    def first_year(canal: str, deck) -> int:
+        """No register says when a bridge was built, so it comes with the canal as it is now.
+
+        Over older water, such as the Amstel, it comes with the streets on its banks.
+        """
+        banks = [year for field, year in fields if field.distance(deck) < AROUND]
+        return max(narrowed.get(canal) or dug[canal] or 0, place["startYear"], *banks[-1:])
 
     tree = shapely.STRtree([g for _, g in canals])
     parts = fetch_ground("overbruggingsdeel", bbox)
@@ -137,7 +152,7 @@ def main() -> None:
             {
                 "name": name,
                 "canal": canal,
-                "from": first_year(canal),
+                "from": first_year(canal, deck),
                 "piers": pier_places(left, right, piers),
                 "left": lng_lat(left),
                 "right": lng_lat(right),
