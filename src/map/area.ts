@@ -1,83 +1,57 @@
-import type { Position } from 'geojson';
-import type { BuildingCollection } from '../data/buildings';
-
 type Point = [number, number];
 
 /** The part of the map that has building data. */
 export interface Area {
   /** The same place if it is inside the area, otherwise the closest place on its edge. */
   nearest(lngLat: Point): Point;
-  /** The outline, moved outwards by some metres, as a closed ring. */
-  outline(metres: number): Point[];
+  /** Closed rings around the buildings: the edge itself, then wider and wider ones. */
+  edges: Point[][];
 }
 
 const METRES_PER_DEGREE = 111_320;
-const CORNERS_PER_CIRCLE = 16;
 
-/** Wraps the buildings in the smallest outline without dents. */
-export function createArea({ features }: BuildingCollection): Area {
-  const corners = features.flatMap(({ geometry }): Position[] =>
-    geometry.type === 'Polygon' ? geometry.coordinates.flat() : geometry.coordinates.flat(2),
-  );
-  const [lng0, lat0] = (corners[0] ?? [0, 0]) as Point;
+/** Reads config/area.json: metres outside the buildings to a ring of longitude/latitude points. */
+export function createArea(rings: Record<string, number[][]>): Area {
+  const edges = Object.keys(rings)
+    .sort((a, b) => Number(a) - Number(b))
+    .map((metres) => rings[metres] as Point[]);
+  const [lng0, lat0] = edges[0]![0]!;
   const perLng = METRES_PER_DEGREE * Math.cos((lat0 * Math.PI) / 180);
-  const toMetres = ([lng, lat]: Position): Point => [
-    (lng! - lng0) * perLng,
-    (lat! - lat0) * METRES_PER_DEGREE,
+  const toMetres = ([lng, lat]: Point): Point => [
+    (lng - lng0) * perLng,
+    (lat - lat0) * METRES_PER_DEGREE,
   ];
   const toLngLat = ([x, y]: Point): Point => [lng0 + x / perLng, lat0 + y / METRES_PER_DEGREE];
-  const hull = convexHull(corners.map(toMetres));
+  const edge = edges[0]!.map(toMetres);
 
   return {
+    edges,
     nearest(lngLat) {
       const point = toMetres(lngLat);
-      if (contains(hull, point)) return lngLat;
+      if (contains(edge, point)) return lngLat;
       let best = point;
       let bestDistance = Infinity;
-      hull.forEach((a, i) => {
-        const candidate = nearestOnLine(point, a, hull[(i + 1) % hull.length]!);
+      for (let i = 1; i < edge.length; i++) {
+        const candidate = nearestOnLine(point, edge[i - 1]!, edge[i]!);
         const distance = Math.hypot(candidate[0] - point[0], candidate[1] - point[1]);
-        if (distance >= bestDistance) return;
+        if (distance >= bestDistance) continue;
         best = candidate;
         bestDistance = distance;
-      });
+      }
       return toLngLat(best);
     },
-    outline(metres) {
-      const wider = convexHull(
-        hull.flatMap(([x, y]) =>
-          Array.from({ length: CORNERS_PER_CIRCLE }, (_, i): Point => {
-            const angle = (i / CORNERS_PER_CIRCLE) * 2 * Math.PI;
-            return [x + metres * Math.cos(angle), y + metres * Math.sin(angle)];
-          }),
-        ),
-      ).map(toLngLat);
-      return [...wider, wider[0]!];
-    },
   };
 }
 
-/** Positive when a, b, c turn anticlockwise. */
-function turn(a: Point, b: Point, c: Point): number {
-  return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-}
-
-/** Andrew's monotone chain. Returns the corners anticlockwise. */
-function convexHull(points: Point[]): Point[] {
-  const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const half = (ordered: Point[]) => {
-    const chain: Point[] = [];
-    for (const point of ordered) {
-      while (chain.length > 1 && turn(chain.at(-2)!, chain.at(-1)!, point) <= 0) chain.pop();
-      chain.push(point);
-    }
-    return chain.slice(0, -1);
-  };
-  return [...half(sorted), ...half(sorted.reverse())];
-}
-
-function contains(hull: Point[], point: Point): boolean {
-  return hull.every((a, i) => turn(a, hull[(i + 1) % hull.length]!, point) >= 0);
+/** Counts how often a line to the east crosses the ring, so dents in it are fine. */
+function contains(ring: Point[], [x, y]: Point): boolean {
+  let inside = false;
+  for (let i = 1; i < ring.length; i++) {
+    const [ax, ay] = ring[i - 1]!;
+    const [bx, by] = ring[i]!;
+    if (ay > y !== by > y && x < ax + ((y - ay) / (by - ay)) * (bx - ax)) inside = !inside;
+  }
+  return inside;
 }
 
 function nearestOnLine(point: Point, a: Point, b: Point): Point {

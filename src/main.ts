@@ -30,6 +30,7 @@ import { loadOverview } from './data/overview';
 import { loadPlaces } from './data/places';
 import { loadTrams } from './data/trams';
 import { fetchUnzipped } from './data/unzip';
+import AREA from '../config/area.json';
 import { createArea } from './map/area';
 import { addBuildings } from './map/buildings-layer';
 import { createMap } from './map/create-map';
@@ -89,7 +90,7 @@ async function start(): Promise<void> {
   connectAbout();
   if (!ground.real) showNotice('The street map could not be loaded');
 
-  const area = createArea(buildings);
+  const area = createArea(AREA);
   const map = await createMap(document.getElementById('map')!, ground.style, PLACE, area);
 
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;

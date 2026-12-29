@@ -67,8 +67,16 @@ describe('canal data', () => {
     expect(new Set(canals.map(({ id }) => id)).size).toBe(canals.length);
   });
 
-  it('has the fields that became the two extensions of the city', () => {
-    expect(fields.map(({ properties }) => properties.laidOut)).toEqual([1612, 1658]);
+  it('has the fields that the city grew over', () => {
+    const laidOut = Object.fromEntries(fields.map(({ properties: { id, laidOut: year } }) => [id, year]));
+    expect(laidOut).toMatchObject({
+      'fields-west': 1612,
+      'fields-south': 1658,
+      'fields-museum': 1872,
+      'fields-noord': 1877,
+      // A canal through the fields has their colour until it is dug.
+      'fields-noord-Noordhollandsch Kanaal': 1824,
+    });
     // No canal can be older than the fields it was dug in.
     const south = canals.filter(({ id, kind }) => id.endsWith('-south') && kind === 'canal');
     expect(south.length).toBeGreaterThan(2);

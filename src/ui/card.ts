@@ -15,8 +15,11 @@ import type { Places } from '../data/places';
 import { drawSilhouette } from './silhouette';
 import type { ShapeStore } from '../map/shape-store';
 
-/** "Watch it rise" starts this many years earlier, so there is a moment to look. */
+/** "Watch it rise" first flies to the building. */
+const FLY_SECONDS = 1.2;
+/** It starts at least this many years earlier, and long enough to land and have a look. */
 const LEAD_YEARS = 6;
+const LEAD = (FLY_SECONDS + 0.8) / PLAY_SECONDS;
 /** Share of the playback that a building stays marked after it has risen: about 2 seconds. */
 const LINGER = 2 / PLAY_SECONDS;
 
@@ -66,12 +69,37 @@ export function connectCard(
     return building !== undefined && startOf(building.properties) <= clock.current.year;
   };
 
-  function middleOf(id: string): [number, number] {
+  function outlineOf(id: string) {
     const { geometry } = byId.get(id)!;
-    const ring = geometry.type === 'Polygon' ? geometry.coordinates[0]! : geometry.coordinates[0]![0]!;
+    return geometry.type === 'Polygon' ? geometry.coordinates[0]! : geometry.coordinates[0]![0]!;
+  }
+
+  /** Longest side, along the compass, in metres. */
+  function widthOf(id: string): number {
+    const ring = outlineOf(id);
+    const lngs = ring.map((corner) => corner[0]!);
+    const lats = ring.map((corner) => corner[1]!);
+    const metres = 111_320;
+    return Math.max(
+      (Math.max(...lngs) - Math.min(...lngs)) * metres * Math.cos((lats[0]! * Math.PI) / 180),
+      (Math.max(...lats) - Math.min(...lats)) * metres,
+    );
+  }
+
+  function middleOf(id: string): [number, number] {
+    const ring = outlineOf(id);
     const middle = (axis: 0 | 1) =>
       ring.reduce((sum, corner) => sum + corner[axis]!, 0) / ring.length;
     return [middle(0), middle(1)];
+  }
+
+  /** Brings a building to the middle of the free part of the map, close enough to see it rise. */
+  function flyTo({ id, height }: BuildingProps): void {
+    map.easeTo({
+      center: middleOf(id),
+      zoom: Math.max(map.getZoom(), watchZoom(Math.max(height, widthOf(id)))),
+      duration: timing.duration === 0 ? 0 : FLY_SECONDS * 1000,
+    });
   }
 
   function close(): void {
@@ -172,11 +200,14 @@ export function connectCard(
   });
   replay.addEventListener('click', () => {
     if (!selected) return;
-    const { id, year } = selected;
-    const start = startOf(selected);
+    const building = selected;
+    const { id, year } = building;
+    const start = startOf(building);
+    const { pacing } = timing;
     // The card makes way, but the building stays marked, so it is easy to find.
     hide();
-    clock.seek(start - LEAD_YEARS);
+    clock.seek(Math.min(start - LEAD_YEARS, pacing.yearAt(pacing.progressAt(start) - LEAD)));
+    flyTo(building);
     clock.play();
     watchedUntil = riseStartProgress(id, year!, timing) + timing.duration + LINGER;
   });
@@ -190,6 +221,11 @@ export function connectCard(
     street.visit(middle);
   });
   return { open, openDistrict };
+}
+
+/** How close to come to a building of this size in metres. A large one needs more distance. */
+export function watchZoom(size: number): number {
+  return Math.max(16, 17.8 - Math.log2(Math.max(1, size / 40)));
 }
 
 /** A simple front next to a person of 1.75 m, both to the same scale. */

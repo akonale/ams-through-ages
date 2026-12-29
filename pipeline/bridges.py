@@ -15,6 +15,7 @@ from shapely.geometry import LineString, Point, shape
 from shapely.ops import linemerge
 
 from canals import TO_LNG_LAT, to_grid
+from outline import load_outline
 from sources import fetch_ground
 
 ROOT = Path(__file__).parent.parent
@@ -81,8 +82,7 @@ def main() -> None:
     data = ROOT / "public/data"
     west, south, east, north = place["bbox"]
     bbox = (west - 0.006, south - 0.004, east + 0.006, north + 0.004)
-    houses = [to_grid(f["geometry"]) for f in json.loads((data / "buildings.geojson").read_text())["features"]]
-    view = shapely.union_all([h.envelope for h in houses]).convex_hull.buffer(MARGIN)
+    view = load_outline().buffer(MARGIN)
 
     features = json.loads((data / "canals.geojson").read_text())["features"]
     canals = [
@@ -114,7 +114,7 @@ def main() -> None:
         Over older water, such as the Amstel, it comes with the streets on its banks.
         """
         banks = [year for field, year in fields if field.distance(deck) < AROUND]
-        return max(narrowed.get(canal) or dug[canal] or 0, place["startYear"], *banks[-1:])
+        return max(narrowed.get(canal) or dug[canal] or 0, place["startYear"], *banks)
 
     tree = shapely.STRtree([g for _, g in canals])
     parts = fetch_ground("overbruggingsdeel", bbox)

@@ -12,19 +12,20 @@ from pathlib import Path
 
 import numpy as np
 import shapely
-from pyproj import Transformer
 from shapely.geometry import LineString, Point, mapping, shape
 
-from sources import TO_DUTCH_GRID, fetch_ground, fetch_neighbourhoods, fetch_roads
+from outline import load_outline
+from sources import TO_DUTCH_GRID, TO_LNG_LAT, fetch_ground, fetch_neighbourhoods, fetch_roads
 
 ROOT = Path(__file__).parent.parent
-TO_LNG_LAT = Transformer.from_crs("EPSG:28992", "EPSG:4326", always_xy=True)
 
 # The page hides the ground 240 m away from the buildings.
 MARGIN = 400
 FIELD_REACH = 240
 # Water that was there before the city: it has no year, on either side.
 UNDATED_WATER = {"Amstel", "Binnenamstel", "Het IJ", "Oosterdok", "Open Havenfront"}
+# The map starts here, see config/place.json.
+START_YEAR = 1600
 STEP = 4
 MAX_FRONT = 30
 # House fronts are 28 m apart along the canals that are still there (Bloemgracht,
@@ -202,7 +203,8 @@ def feature(geometry, **properties) -> dict:
 def build(config: dict, buildings: list[dict], water: list[dict], labels: list[dict], roads: list[dict], areas: dict):
     outlines = [(to_grid(b["geometry"]), b["properties"]["year"]) for b in buildings]
     houses = shapely.union_all([g for g, _ in outlines])
-    view = houses.convex_hull.buffer(MARGIN)
+    around_map = load_outline()
+    view = around_map.buffer(MARGIN)
 
     def standing(year: int):
         return shapely.union_all([g for g, y in outlines if y is None or y < year])
@@ -214,10 +216,13 @@ def build(config: dict, buildings: list[dict], water: list[dict], labels: list[d
         if f["properties"]["openbareruimtetype"] == "Water"
     ]
     pieces: dict[str, list] = {}
+    # The register has no names for ponds, so config says where they are.
+    ponds = [(Point(TO_DUTCH_GRID.transform(*pond["at"])), pond["name"]) for pond in config["ponds"]]
     for item in water:
         geometry = to_grid(item["geometry"])
         if geometry.intersects(view):
-            name = min(names, key=lambda n: n[1].distance(geometry))[0]
+            pond = [name for at, name in ponds if geometry.contains(at)]
+            name = pond[0] if pond else min(names, key=lambda n: n[1].distance(geometry))[0]
             pieces.setdefault(name, []).append(geometry)
     today = {name: shapely.union_all(parts) for name, parts in pieces.items()}
     all_water = shapely.union_all(list(today.values()))
@@ -237,7 +242,7 @@ def build(config: dict, buildings: list[dict], water: list[dict], labels: list[d
         zones[zone["id"]] = zones[zone["id"]].difference(shapely.union_all(strip))
     regions = share_out(zones, town)
 
-    dates = {c["name"]: c for c in config["today"]}
+    dates = {c["name"]: c for c in config["today"] + config["ponds"]}
     pieces_today = []
     for name, geometry in sorted(today.items()):
         known = dates.get(name, {})
@@ -372,7 +377,7 @@ def build(config: dict, buildings: list[dict], water: list[dict], labels: list[d
 
     for moat in config["moats"]:
         canal = today[moat["canal"]]
-        around = moat_surface(canal, moat["width"]).intersection(houses.convex_hull.buffer(150))
+        around = moat_surface(canal, moat["width"]).intersection(around_map.buffer(150))
         around = around.intersection(regions[moat["zone"]])
         around = around.difference(shapely.union_all([wall_surface, inner, standing(moat["filled"])]))
         # Ponds nearby carry the name of the canal too.
@@ -401,24 +406,26 @@ def build(config: dict, buildings: list[dict], water: list[dict], labels: list[d
         )
     ]
     # The page draws the fields over everything flat, so older water needs a hole in them.
-    def older_water(year: int):
-        old = [c for c in canals if (c["properties"]["dug"] or 0) < year]
-        return shapely.union_all([to_grid(c["geometry"]).buffer(BANK) for c in old])
-
-    fields = [
-        feature(
-            polygons(
-                regions[zone["id"]]
-                .intersection(houses.convex_hull.buffer(FIELD_REACH))
-                .simplify(2)
-                .difference(older_water(zone["laidOut"]))
-            ),
-            id=f"fields-{zone['id']}",
-            laidOut=zone["laidOut"],
-            source=zone["source"],
+    fields = []
+    for zone in config["zones"]:
+        ground = regions[zone["id"]].intersection(around_map.buffer(FIELD_REACH)).simplify(2)
+        whole = ground
+        for canal in canals:
+            dug = canal["properties"]["dug"] or 0
+            if dug >= zone["laidOut"]:
+                continue
+            water = to_grid(canal["geometry"]).buffer(BANK)
+            under = polygons(whole.intersection(water))
+            if under.is_empty:
+                continue
+            ground = ground.difference(water)
+            # A canal dug through the fields: it was a field too until then.
+            if dug > START_YEAR and canal["properties"]["kind"] == "canal":
+                id_ = f"fields-{zone['id']}-{canal['properties']['id']}"
+                fields.append(feature(under, id=id_, laidOut=dug, source=canal["properties"]["dugSource"]))
+        fields.append(
+            feature(polygons(ground), id=f"fields-{zone['id']}", laidOut=zone["laidOut"], source=zone["source"])
         )
-        for zone in config["zones"]
-    ]
     return canals, walls, fields
 
 
@@ -451,6 +458,9 @@ def main() -> None:
         code: _project(area, TO_DUTCH_GRID)
         for code, area in fetch_neighbourhoods(place["neighbourhoods"], place["bbox"]).items()
     }
+    city = shapely.union_all(list(areas.values()))
+    for piece in place["also"]:
+        areas[piece["id"]] = _project(shapely.box(*piece["bbox"]), TO_DUTCH_GRID).difference(city)
     canals, walls, fields = build(
         config,
         buildings,
