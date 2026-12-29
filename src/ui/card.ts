@@ -4,7 +4,7 @@ import type { Addresses } from '../data/addresses';
 import type { BuildingCollection, BuildingProps } from '../data/buildings';
 import { eraColor } from '../map/eras';
 import { pickBuilding } from '../map/selection';
-import type { Street } from '../street/connect';
+import type { Street, StreetPlace } from '../street/connect';
 import type { Clock } from '../time/clock';
 import { riseStart, riseStartProgress, type RiseTiming } from '../time/rise';
 import { describeBuilding, type Description } from './describe';
@@ -51,7 +51,7 @@ export function connectCard(
   highlight: (id: string | null) => void,
   /** The monument under a tap, in a year. */
   pickMonument: (point: { x: number; y: number }, year: number) => Monument | null,
-  /** Goes down to the street in front of a place. */
+  /** Goes down to the street. */
   street: Street,
   /** Real shapes, for the drawing of a landmark. */
   store: ShapeStore,
@@ -62,6 +62,8 @@ export function connectCard(
   const replay = find('card-replay');
   const byId = new globalThis.Map(data.features.map((f) => [f.properties.id, f]));
   let selected: BuildingProps | null = null;
+  /** Where the open card can take the visitor. */
+  let streetPlace: StreetPlace | null = null;
   let watchable: Watchable | null = null;
   /** Playback progress at which the building that is being watched loses its mark. */
   let watchedUntil: number | null = null;
@@ -170,14 +172,19 @@ export function connectCard(
         .then((real) => real && selected?.id === id && drawing.replaceChildren(...real))
         .catch((error: unknown) => console.warn('A simple drawing:', error));
     }
-    const stand = find('card-street');
-    stand.hidden = true;
-    street
-      .reaches(middleOf(id))
-      .then((there) => selected?.id === id && (stand.hidden = !there))
-      .catch((error: unknown) => console.warn('No street view:', error));
+    offerStreet({ at: middleOf(id), id });
     highlight(id);
     reveal(tap);
+  }
+
+  function offerStreet(place: StreetPlace): void {
+    const stand = find('card-street');
+    stand.hidden = true;
+    streetPlace = place;
+    street
+      .reaches(place.at)
+      .then((there) => streetPlace === place && (stand.hidden = !there))
+      .catch((error: unknown) => console.warn('No street view:', error));
   }
 
   function openDistrict(district: District, tap: { x: number; y: number }): void {
@@ -200,7 +207,7 @@ export function connectCard(
       card.dataset.district = '';
     }
     replay.hidden = !watchable;
-    find('card-street').hidden = true;
+    offerStreet({ at: district.at, id: isMonument(district) ? name : null });
     reveal(tap);
   }
 
@@ -254,10 +261,10 @@ export function connectCard(
     if (watchedUntil !== null && timing.pacing.progressAt(year) >= Math.min(1, watchedUntil)) unmark();
   });
   find('card-street').addEventListener('click', () => {
-    if (!selected) return;
-    const middle = middleOf(selected.id);
+    if (!streetPlace) return;
+    const place = streetPlace;
     close();
-    street.visit(middle);
+    street.visit(place);
   });
   return { open, openDistrict };
 }

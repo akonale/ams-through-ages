@@ -11,21 +11,23 @@ import gzip
 import json
 import math
 import shutil
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
 import numpy as np
 import shapely
-from shapely.geometry import LineString, Polygon, box
+from shapely.geometry import box, LineString, MultiPolygon, Polygon
 from shapely.geometry import shape as to_geometry
 from shapely.ops import unary_union
 
 import landmarks
 from sources import (
     TO_DUTCH_GRID,
+    fetch_boundary,
     fetch_buildings,
     fetch_ground,
-    fetch_neighbourhoods,
     fetch_roads,
     fetch_solids,
 )
@@ -47,13 +49,17 @@ PLACE = ROOT / "config" / "place.json"
 OUTPUT = ROOT / "public" / "data" / "street"
 
 CELL = 100
+# Squares are made in tiles of this size, a few tiles at a time.
+TILE = 500
+TILE_MARGIN = 40
+WORKERS = 4
+ORIGIN = 500
 # Real neighbours across the border keep the view from ending in nothing.
 SURROUNDINGS = 80
 # How far visitors may step over the border, and how far they stay from walls.
 WALK_MARGIN = 8
 WALL_MARGIN = 0.5
 WALK_STEP = 0.5
-SIMPLIFY = 0.04
 
 # Ground kinds, in the order of src/street/cell.ts.
 GROUND = ["plot", "brick", "asphalt", "pavement", "parking", "yard", "green", "water", "deck"]
@@ -100,7 +106,7 @@ def collect_ground(bbox, area) -> dict[str, shapely.Geometry]:
 
 def tidy(geometry, area):
     cut = shapely.set_precision(geometry.intersection(area), 0.01)
-    return shapely.multipolygons([p for p in polygons(cut) if p.area > 0.05])
+    return MultiPolygon([p for p in polygons(cut) if p.area > 0.05])
 
 
 def ground_kind(collection: str, use: str, surface: str) -> str:
@@ -115,38 +121,45 @@ def ground_kind(collection: str, use: str, surface: str) -> str:
     return "asphalt" if surface == "gesloten verharding" else "brick"
 
 
-def collect_buildings(bbox, area, walkable, current_year: int) -> list[dict]:
+def collect_buildings(bbox, area, tile, walkable, current_year: int) -> tuple[list[dict], list]:
+    """The buildings of one tile, and the outlines of everything in and around it."""
     solids = fetch_solids(bbox)
     records = {}
     for record in fetch_buildings(bbox):
         if not is_standing(record["properties"]):
             continue
         outline = on_grid(record["geometry"])
-        if area.contains(outline.representative_point()):
+        if area.intersects(outline):
             records[record["properties"]["identificatie"]] = (record["properties"], outline)
     ids = list(records)
     outlines = [records[i][1] for i in ids]
     owned = []
 
     buildings = []
-    missing = 0
     for number, (id_, outline) in enumerate(zip(ids, outlines)):
+        middle = outline.representative_point()
+        # A building belongs to the tile that its middle is in.
+        west, south = tile.bounds[:2]
+        if not (0 <= middle.x - west < TILE and 0 <= middle.y - south < TILE):
+            continue
+        if not area.contains(middle):
+            continue
         shape = solids.get(id_)
         ground = (shape or {}).get("attributes", {}).get("b3_h_maaiveld")
         if ground is None:
-            missing += 1
             continue
         surfaces, facades = building_surfaces(shape, ground)
         if not surfaces:
-            missing += 1
             continue
         for facade in facades:
             measure_facade(facade)
             owned.append((number, facade))
+        if id_ in landmarks.CROWNS:
+            size = landmarks.CROWNS[id_]
+            surfaces += landmarks.crown(surfaces, size["from"], size["to"])
         properties = to_properties(
             records[id_][0], shape["attributes"], current_year, landmarks.YEARS
         )
-        middle = outline.representative_point()
         buildings.append(
             {
                 "properties": properties,
@@ -155,9 +168,9 @@ def collect_buildings(bbox, area, walkable, current_year: int) -> list[dict]:
                 "facades": facades,
             }
         )
-    sort_facades(owned, outlines, walkable)
-    print(f"{len(buildings)} buildings, {missing} without a usable shape")
-    return buildings
+    if owned:
+        sort_facades(owned, outlines, walkable)
+    return buildings, outlines
 
 
 def write_cell(path: Path, origin, buildings, ground, trees) -> int:
@@ -215,6 +228,9 @@ def write_cell(path: Path, origin, buildings, ground, trees) -> int:
 
     def pack(parts, kind, width):
         whole = np.vstack(parts) if parts else np.zeros((0, width))
+        limits = np.iinfo(kind)
+        if len(whole) and not limits.min <= whole.min() <= whole.max() <= limits.max:
+            raise ValueError(f"Too large for {kind} in {path.name}: {whole.min()} to {whole.max()}")
         return np.round(whole).astype(kind).tobytes()
 
     body = [
@@ -236,27 +252,22 @@ def write_cell(path: Path, origin, buildings, ground, trees) -> int:
     return len(packed)
 
 
-def walk_map(walkable, blocked, bounds) -> tuple[list[int], bytes]:
-    """One bit per half metre: may a visitor stand here?"""
-    west, south, east, north = bounds
-    columns = math.ceil((east - west) / WALK_STEP / 8) * 8
-    rows = math.ceil((north - south) / WALK_STEP)
-    allowed = np.zeros((rows, columns), dtype=bool)
+def walk_map(walkable, blocked, corner) -> np.ndarray:
+    """For every half metre of a tile: may a visitor stand here?"""
+    count = round(TILE / WALK_STEP)
+    allowed = np.zeros((count, count), dtype=bool)
     free = walkable.difference(blocked.buffer(WALL_MARGIN))
-    tile = 80
-    tiles = split(
-        free, west, south, math.ceil(columns / tile), math.ceil(rows / tile), tile * WALK_STEP
-    )
-    for corner, part in tiles.items():
-        column, row = (round((corner[i] - bounds[i]) / WALK_STEP) for i in (0, 1))
-        height, width = min(tile, rows - row), min(tile, columns - column)
+    points = 50
+    parts = split(free, *corner, count // points, count // points, points * WALK_STEP)
+    for (west, south), part in parts.items():
+        column, row = (round((v - c) / WALK_STEP) for v, c in zip((west, south), corner))
         x, y = np.meshgrid(
-            corner[0] + (np.arange(width) + 0.5) * WALK_STEP,
-            corner[1] + (np.arange(height) + 0.5) * WALK_STEP,
+            west + (np.arange(points) + 0.5) * WALK_STEP,
+            south + (np.arange(points) + 0.5) * WALK_STEP,
         )
         shapely.prepare(part)
-        allowed[row : row + height, column : column + width] = shapely.contains_xy(part, x, y)
-    return [columns, rows], np.packbits(allowed, axis=1, bitorder="little").tobytes()
+        allowed[row : row + points, column : column + points] = shapely.contains_xy(part, x, y)
+    return allowed
 
 
 def to_grid_matrix(origin, bbox) -> list[float]:
@@ -272,25 +283,34 @@ def to_grid_matrix(origin, bbox) -> list[float]:
     return [*middle, *solved.T.ravel().tolist()]
 
 
-def main() -> None:
-    place = json.loads(PLACE.read_text("utf-8"))
-    boundary_lnglat = unary_union(
-        list(fetch_neighbourhoods(place["streetView"], place["bbox"]).values())
-    )
-    boundary = to_metres(boundary_lnglat)
-    area = boundary.buffer(SURROUNDINGS)
-    bbox = TO_DUTCH_GRID.transform_bounds(*area.bounds, direction="INVERSE")
-    bbox = tuple(round(value, 6) for value in bbox)
+@dataclass
+class Job:
+    """One tile to build. Tiles do not depend on each other, so they run side by side."""
 
-    ground = collect_ground(bbox, area)
-    print("Ground sorted")
+    corner: tuple[int, int]
+    origin: tuple[int, int]
+    area: shapely.Geometry
+    walkable: shapely.Geometry
+    today: date
+
+
+def to_bbox(geometry) -> tuple:
+    bounds = TO_DUTCH_GRID.transform_bounds(*geometry.bounds, direction="INVERSE")
+    return tuple(round(value, 6) for value in bounds)
+
+
+def build_tile(job: Job) -> dict:
+    """Writes the squares of one tile and returns what the index needs from it."""
+    x0, y0 = job.corner
+    tile = box(x0, y0, x0 + TILE, y0 + TILE)
+    # A margin, so that nothing at the edge depends on where the tiles are cut.
+    region = job.area.intersection(tile.buffer(TILE_MARGIN, join_style="mitre"))
+    bbox = to_bbox(region)
+    ground = collect_ground(bbox, region)
     streets = unary_union([ground[k] for k in ("brick", "asphalt", "parking", "pavement", "deck")])
-    buildings = collect_buildings(bbox, area, streets, date.today().year)
-    outlines = unary_union(
-        [on_grid(r["geometry"]) for r in fetch_buildings(bbox) if is_standing(r["properties"])]
-    )
+    buildings, outlines = collect_buildings(bbox, job.area, tile, streets, job.today.year)
     sunk = unary_union([ground[k] for k in ("brick", "asphalt", "parking", "deck")])
-    borders = {
+    ground["borders"] = {
         "kerb": border(sunk, True),
         # No wall under a bridge, and no railing across the road that leads onto it.
         "quay": keep_beside(border(ground["water"], True), ground["deck"], -0.2, False),
@@ -299,29 +319,24 @@ def main() -> None:
     trees = [
         (p.x, p.y)
         for p in (on_grid(r["geometry"]) for r in fetch_ground("vegetatieobject_punt", bbox))
-        if area.contains(p)
+        if region.contains(p)
     ]
 
-    west, south = (math.floor(v / CELL) * CELL for v in area.bounds[:2])
-    east, north = (math.ceil(v / CELL) * CELL for v in area.bounds[2:])
-    shutil.rmtree(OUTPUT, ignore_errors=True)
-    OUTPUT.mkdir(parents=True)
-    cells, total = [], 0
-    size = ((east - west) // CELL, (north - south) // CELL)
-    squares = {kind: split(ground[kind], west, south, *size, CELL) for kind in GROUND}
-    for x in range(west, east, CELL):
-        for y in range(south, north, CELL):
-            square = box(x, y, x + CELL, y + CELL)
-            if not square.intersects(area):
+    count = TILE // CELL
+    squares = {kind: split(ground[kind], x0, y0, count, count, CELL) for kind in GROUND}
+    cells, size = [], 0
+    for x in range(x0, x0 + TILE, CELL):
+        for y in range(y0, y0 + TILE, CELL):
+            if not box(x, y, x + CELL, y + CELL).intersects(job.area):
                 continue
 
             def inside(point):
                 return x <= point[0] < x + CELL and y <= point[1] < y + CELL
 
             local = {kind: squares[kind].get((x, y), Polygon()) for kind in GROUND}
-            local["borders"] = borders
-            name = [(x - west) // CELL, (y - south) // CELL]
-            total += write_cell(
+            local["borders"] = ground["borders"]
+            name = [(x - job.origin[0]) // CELL, (y - job.origin[1]) // CELL]
+            size += write_cell(
                 OUTPUT / f"{name[0]}-{name[1]}.bin",
                 (x, y),
                 [b for b in buildings if inside(b["middle"])],
@@ -329,37 +344,70 @@ def main() -> None:
                 [t for t in trees if inside(t)],
             )
             cells.append(name)
+    allowed = walk_map(streets.intersection(job.walkable), unary_union(outlines), job.corner)
+    print(f"{x0}, {y0}: {len(buildings)} buildings", flush=True)
+    return {"corner": job.corner, "cells": cells, "size": size, "allowed": allowed}
 
-    walk_bounds = (west, south, east, north)
-    size, bits = walk_map(
-        streets.intersection(boundary.buffer(WALK_MARGIN)), outlines, walk_bounds
-    )
-    (OUTPUT / "walk.bin").write_bytes(gzip.compress(bits, 9, mtime=0))
+
+def collect_roads(bbox, walkable, origin) -> list[dict]:
     roads = []
     for record in fetch_roads(bbox):
         line = to_metres(to_geometry(record["geometry"]))
-        if record["properties"]["stt_naam"] and line.intersects(boundary.buffer(WALK_MARGIN)):
+        if record["properties"]["stt_naam"] and line.intersects(walkable):
             roads.append(
                 {
                     "name": record["properties"]["stt_naam"],
                     "line": [
-                        [round(p[0] - west, 1), round(p[1] - south, 1)]
+                        [round(p[0] - origin[0], 1), round(p[1] - origin[1], 1)]
                         for part in getattr(line, "geoms", [line])
                         for p in LineString(part).simplify(0.3).coords
                     ],
                 }
             )
+    return roads
+
+
+def main() -> None:
+    place = json.loads(PLACE.read_text("utf-8"))
+    boundary = to_metres(fetch_boundary(place))
+    area = boundary.buffer(SURROUNDINGS)
+    walkable = boundary.buffer(WALK_MARGIN)
+
+    # A round origin, so that squares keep their names when the area grows.
+    west, south = (math.floor(v / ORIGIN) * ORIGIN for v in area.bounds[:2])
+    columns, rows = (math.ceil((v - o) / TILE) for v, o in zip(area.bounds[2:], (west, south)))
+    corners = [(west + c * TILE, south + r * TILE) for c in range(columns) for r in range(rows)]
+    jobs = [
+        Job(corner, (west, south), area, walkable, date.today())
+        for corner in corners
+        if box(*corner, corner[0] + TILE, corner[1] + TILE).intersects(area)
+    ]
+    shutil.rmtree(OUTPUT, ignore_errors=True)
+    OUTPUT.mkdir(parents=True)
+    with ProcessPoolExecutor(WORKERS) as pool:
+        tiles = list(pool.map(build_tile, jobs))
+
+    per_tile = round(TILE / WALK_STEP)
+    allowed = np.zeros((rows * per_tile, columns * per_tile), dtype=bool)
+    for tile in tiles:
+        column, row = (round((v - o) / WALK_STEP) for v, o in zip(tile["corner"], (west, south)))
+        allowed[row : row + per_tile, column : column + per_tile] = tile["allowed"]
+    bits = np.packbits(allowed, axis=1, bitorder="little").tobytes()
+    (OUTPUT / "walk.bin").write_bytes(gzip.compress(bits, 9, mtime=0))
+
+    bbox = to_bbox(area)
+    cells = sorted(cell for tile in tiles for cell in tile["cells"])
     index = {
         "cellSize": CELL,
         "cells": cells,
-        "walk": {"step": WALK_STEP, "columns": size[0], "rows": size[1]},
+        "walk": {"step": WALK_STEP, "columns": allowed.shape[1], "rows": allowed.shape[0]},
         "toLocal": to_grid_matrix((west, south), bbox),
-        "roads": roads,
+        "roads": collect_roads(bbox, walkable, (west, south)),
     }
     (OUTPUT / "index.json").write_text(
         json.dumps(index, separators=(",", ":"), ensure_ascii=False) + "\n", "utf-8"
     )
-    print(f"{len(cells)} squares, {total / 1e6:.1f} MB, {len(trees)} trees, {len(roads)} roads")
+    print(f"{len(cells)} squares, {sum(tile['size'] for tile in tiles) / 1e6:.1f} MB")
 
 
 if __name__ == "__main__":

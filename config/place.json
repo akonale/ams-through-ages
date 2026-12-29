@@ -4,7 +4,6 @@
     "WK0363AA", "WK0363AB", "WK0363AC", "WK0363AD", "WK0363AE",
     "WK0363AF", "WK0363AG", "WK0363AH", "WK0363AJ"
   ],
-  "streetView": ["WK0363AB"],
   "also": [
     { "id": "museum", "name": "Rijksmuseum and Museumplein", "bbox": [4.8765, 52.3555, 4.8875, 52.3615] },
     { "id": "noord", "name": "Noord waterfront", "reach": 700, "bbox": [4.8935, 52.3815, 4.9075, 52.3860] }

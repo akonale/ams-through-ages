@@ -3,12 +3,18 @@ import { createPresence } from '../time/presence';
 import type { RiseTiming } from '../time/rise';
 import type { Spot } from './walk-map';
 
+export type Ring = Spot[];
+
 export interface OldCanal {
   name: string;
   /** True when a street took its place, so today's ground has to open up for it. */
   filled: boolean;
+  /** False for open water that never had a street's name, such as the IJ. */
+  named: boolean;
+  /** West, south, east, north. */
+  bounds: [number, number, number, number];
   /** Each polygon is an outline and its holes, as open rings in local metres. */
-  polygons: Spot[][][];
+  polygons: Ring[][];
   /** From 0, no canal, to 1, full of water. */
   at(progress: number): number;
 }
@@ -25,16 +31,19 @@ export class OldCanals {
 
   constructor(data: CanalCollection | null, toLocal: (lngLat: Spot) => Spot, timing: RiseTiming) {
     this.canals = (data?.features ?? []).flatMap(({ properties, geometry }) => {
-      const { name, kind, dug, filled, filledUntil } = properties;
+      const { name, kind, dug, filled, filledUntil, line } = properties;
       // The wider moat lies outside the neighbourhood, along with the wall.
       if (kind === 'moat' || (dug === null && filled === null)) return [];
       const parts = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
+      const polygons = parts.map((rings) =>
+        rings.map((ring) => ring.slice(0, -1).map((corner) => toLocal(corner as Spot))),
+      );
       return {
         name,
         filled: filled !== null,
-        polygons: parts.map((rings) =>
-          rings.map((ring) => ring.slice(0, -1).map((corner) => toLocal(corner as Spot))),
-        ),
+        named: line !== null,
+        bounds: boundsOf(polygons),
+        polygons,
         at: createPresence(
           { from: dug, goingFrom: filled, gone: filledUntil },
           timing.pacing,
@@ -59,8 +68,9 @@ export class OldCanals {
   /** The canal a visitor stands along, if today's street name does not fit yet. */
   nameAt(spot: Spot): string | null {
     const canal = this.canals.find(
-      ({ filled, polygons, at }) =>
+      ({ filled, named, polygons, at }) =>
         filled &&
+        named &&
         at(this.progress) > OPEN &&
         polygons.some(([outline]) => distanceTo(outline!, spot) < QUAY),
     );
@@ -68,14 +78,27 @@ export class OldCanals {
   }
 }
 
-export function isInside({ polygons }: OldCanal, spot: Spot): boolean {
+function boundsOf(polygons: Ring[][]): OldCanal['bounds'] {
+  const bounds: OldCanal['bounds'] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [x, y] of polygons.flat(2)) {
+    bounds[0] = Math.min(bounds[0], x);
+    bounds[1] = Math.min(bounds[1], y);
+    bounds[2] = Math.max(bounds[2], x);
+    bounds[3] = Math.max(bounds[3], y);
+  }
+  return bounds;
+}
+
+export function isInside({ polygons, bounds }: OldCanal, spot: Spot): boolean {
+  const [west, south, east, north] = bounds;
+  if (spot[0] < west || spot[0] > east || spot[1] < south || spot[1] > north) return false;
   return polygons.some(
     ([outline, ...holes]) =>
       ringContains(outline!, spot) && !holes.some((hole) => ringContains(hole, spot)),
   );
 }
 
-function ringContains(ring: Spot[], [x, y]: Spot): boolean {
+export function ringContains(ring: Ring, [x, y]: Spot): boolean {
   let inside = false;
   ring.forEach(([ax, ay], i) => {
     const [bx, by] = ring[(i + 1) % ring.length]!;
