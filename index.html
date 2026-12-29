@@ -31,6 +31,35 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
         </button>
       </section>
+      <section id="invitation" aria-labelledby="invitation-title" hidden>
+        <h2 id="invitation-title">This map is yours to explore</h2>
+        <ul>
+          <li>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3v18M3 12h18M9.5 5.5 12 3l2.5 2.5M9.5 18.5 12 21l2.5-2.5M5.5 9.5 3 12l2.5 2.5M18.5 9.5 21 12l-2.5 2.5" />
+            </svg>
+            <span><b>Look around.</b> Drag the map, <span class="touch">pinch to zoom</span><span class="mouse">scroll to zoom</span>.</span>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 21V9l1.5-1.5V5H10V3h4v2h2.5v2.5L18 9v12zM10 11v2M14 11v2M10 16v2M14 16v2" />
+            </svg>
+            <span><b><span class="touch">Tap</span><span class="mouse">Click</span> a building.</b> See when it was built.</span>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="5" r="2.2" />
+              <path d="M8.5 14.5V11a3.5 3.5 0 0 1 7 0v3.5M10.2 13v7.5M13.8 13v7.5" />
+            </svg>
+            <span><b>Walk the streets.</b> Press the figure at the top.</span>
+          </li>
+          <li>
+            <svg class="filled" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" /></svg>
+            <span><b>Travel in time.</b> Press play for 400 years.</span>
+          </li>
+        </ul>
+        <button id="invitation-close" type="button">Start exploring</button>
+      </section>
       <button id="street-open" class="icon-button" type="button" aria-label="Go down to the street" title="Go down to the street" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="12" cy="5" r="2.2" />
@@ -112,6 +141,7 @@
         Press play and about 400 years pass in a minute. Each building rises in the year it was
         built. Tap one to see its details.
       </p>
+      <button id="about-tips" type="button">Show how to explore</button>
       <h3>Colours</h3>
       <ul id="eras"></ul>
       <h3>What you don’t see</h3>

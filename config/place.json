@@ -4,8 +4,6 @@
   "neighbourhoodCode": "WK0363AB",
   "bbox": [4.8744, 52.3649, 4.8885, 52.3842],
   "camera": {
-    "center": [4.882, 52.3745],
-    "zoom": 16.9,
     "pitch": 58,
     "bearing": -28
   },

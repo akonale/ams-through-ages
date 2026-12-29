@@ -1,7 +1,5 @@
 import place from '../config/place.json';
 
-type LngLat = [number, number];
-
 export interface PlaceConfig {
   name: string;
   city: string;
@@ -9,7 +7,8 @@ export interface PlaceConfig {
   neighbourhoodCode: string;
   /** west, south, east, north in longitude/latitude */
   bbox: [number, number, number, number];
-  camera: { center: LngLat; zoom: number; pitch: number; bearing: number };
+  /** The zoom follows from the area: the page opens with all of it in view. */
+  camera: { pitch: number; bearing: number };
   /** First year on the slider. */
   startYear: number;
   /** Year its streets and canals were laid out over the fields. */
