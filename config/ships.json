@@ -1,0 +1,44 @@
+{
+  "sources": {
+    "fluyt": { "title": "Fluyt, Wikipedia", "url": "https://en.wikipedia.org/wiki/Fluyt" },
+    "port": { "title": "Port of Amsterdam, Wikipedia", "url": "https://en.wikipedia.org/wiki/Port_of_Amsterdam" },
+    "steam": { "title": "Amsterdamsche Stoomboot Maatschappij, Wikipedia", "url": "https://en.wikipedia.org/wiki/Amsterdamsche_Stoomboot_Maatschappij" },
+    "trekschuit": { "title": "Trekschuit, Dutch Wikipedia", "url": "https://nl.wikipedia.org/wiki/Trekschuit" },
+    "dekschuit": { "title": "Dekschuit, Dutch Wikipedia", "url": "https://nl.wikipedia.org/wiki/Dekschuit" },
+    "tjalk": { "title": "Tjalk, Dutch Wikipedia", "url": "https://nl.wikipedia.org/wiki/Tjalk" },
+    "tours": { "title": "Stromma, history of the canal tours", "url": "https://www.stromma.com/nl-nl/amsterdam/blog/geschiedenis-van-rondvaarten-tot-stromma" },
+    "ferries": { "title": "Amsterdam IJ Ferries, Wikipedia", "url": "https://en.wikipedia.org/wiki/Amsterdam_IJ_Ferries" },
+    "station": { "title": "Amsterdam Centraal station, Wikipedia", "url": "https://en.wikipedia.org/wiki/Amsterdam_Centraal_station" }
+  },
+  "routes": {
+    "ij-north": { "via": [[4.8955, 52.3905], [4.897, 52.3868], [4.8988, 52.384], [4.9025, 52.3812], [4.91, 52.3803], [4.918, 52.3805]] },
+    "ij-south": { "via": [[4.8952, 52.3885], [4.8962, 52.3855], [4.898, 52.3828], [4.9025, 52.3806], [4.91, 52.3795], [4.9155, 52.3792]] },
+    "harbour": { "via": [[4.8962, 52.3850], [4.8968, 52.3822], [4.8985, 52.3800], [4.9012, 52.3788], [4.9045, 52.3791], [4.909, 52.3791]] },
+    "ferry": { "via": [[4.9008, 52.3812], [4.9028, 52.3823]] },
+    "amstel": { "canal": true, "via": [[4.9021, 52.3650], [4.901, 52.3665], [4.8975, 52.3676], [4.8945, 52.3675]] },
+    "prinsengracht": { "canal": true, "via": [[4.888, 52.38], [4.8832, 52.3745], [4.8828, 52.369], [4.8828, 52.3668]] },
+    "prinsengracht-south": { "canal": true, "via": [[4.8835, 52.3655], [4.888, 52.3627], [4.8948, 52.3616]] },
+    "herengracht": { "canal": true, "via": [[4.8918, 52.3792], [4.8875, 52.3745], [4.887, 52.369]] },
+    "keizersgracht-south": { "canal": true, "via": [[4.885, 52.3667], [4.89, 52.3642], [4.8945, 52.3637]] },
+    "rozengracht": { "canal": true, "via": [[4.8768, 52.3724], [4.8826, 52.3739]] }
+  },
+  "ships": [
+    { "type": "threemaster", "route": "ij-north", "from": 1600, "until": 1876, "source": "fluyt", "estimated": true },
+    { "type": "tjalk", "route": "ij-south", "from": 1600, "until": 1910, "start": 0.55, "source": "tjalk", "estimated": true },
+    { "type": "tjalk", "route": "harbour", "from": 1600, "until": 1882, "source": "station", "estimated": false },
+    { "type": "paddler", "route": "ij-south", "from": 1826, "until": 1885, "start": 0.5, "source": "steam", "estimated": true },
+    { "type": "steamer", "route": "ij-north", "from": 1876, "until": 1950, "source": "port", "estimated": true },
+    { "type": "ferry", "route": "ferry", "from": 1889, "until": null, "source": "ferries", "estimated": true },
+    { "type": "motorbarge", "route": "ij-south", "from": 1910, "until": null, "source": "port", "estimated": true },
+    { "type": "motorbarge", "route": "ij-north", "from": 1950, "until": null, "start": 0.4, "source": "port", "estimated": true },
+    { "type": "towbarge", "route": "amstel", "from": 1632, "until": 1839, "source": "trekschuit", "estimated": false },
+    { "type": "barge", "route": "prinsengracht", "from": 1616, "until": 1912, "source": "dekschuit", "estimated": true },
+    { "type": "barge", "route": "herengracht", "from": 1613, "until": 1930, "start": 0.6, "source": "dekschuit", "estimated": true },
+    { "type": "barge", "route": "prinsengracht-south", "from": 1658, "until": 1930, "start": 0.3, "source": "dekschuit", "estimated": true },
+    { "type": "barge", "route": "rozengracht", "from": 1612, "until": 1889, "source": "dekschuit", "estimated": true },
+    { "type": "barge", "route": "amstel", "from": 1839, "until": 1930, "start": 0.4, "source": "dekschuit", "estimated": true },
+    { "type": "tourboat", "route": "prinsengracht", "from": 1912, "until": null, "start": 0.2, "source": "tours", "estimated": false },
+    { "type": "tourboat", "route": "keizersgracht-south", "from": 1930, "until": null, "start": 0.5, "source": "tours", "estimated": true },
+    { "type": "tourboat", "route": "amstel", "from": 1930, "until": null, "source": "tours", "estimated": true }
+  ]
+}

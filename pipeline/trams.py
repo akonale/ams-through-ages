@@ -1,57 +1,30 @@
-"""Builds public/data/trams.geojson: every tram line through the area, year by year.
+"""Builds public/data/trams.json: every tram line on the map, year by year.
 
 The routes, years and colours come from config/trams.json, where each one names its
-source. The place of the tracks is today's (BGT), also for lines that are gone. The
-Westerstraat has no tracks any more, so that one follows the middle of the street.
+source. A route is a list of pieces of track (tram_tracks.py). Every line gets a lane
+next to the other lines of those years, and is written piece by piece, so a change in
+one street does not repeat the rest of the line.
 """
 
 from __future__ import annotations
 
 import json
+from collections import defaultdict
 from datetime import date
+from functools import cmp_to_key
 from pathlib import Path
 
 import numpy as np
 import shapely
-from shapely.geometry import LineString
+from shapely.geometry import LineString, Point
+from shapely.ops import substring
 
 from canals import TO_LNG_LAT, to_grid
-from sources import fetch_ground
+from sources import fetch_ground, fetch_roads
+from tram_tracks import SIGNED, TRACKS, rough_pieces
 
 ROOT = Path(__file__).parent.parent
-MARGIN = 0.004
-
-# Rough middle of each piece of track on the Dutch grid, from node to node. The
-# middle pieces are named after the Marnixstraat, from north to south.
-JUNCTIONS = {
-    "marnixplein": (120390, 487950),
-    "westerstraat": (120368, 487888),
-    "rozengracht": (120175, 487268),
-    "elandsgracht": (120318, 486885),
-    "nassaukade": (120308, 487984),
-    "plantsoen": (120180, 488009),
-}
-J = JUNCTIONS
-PIECES: dict[str, list[tuple[float, float]]] = {
-    "HP": [(120760, 488800), (120690, 488675), (120655, 488595), (120632, 488557), (120600, 488470), J["marnixplein"]],
-    "MA": [J["marnixplein"], J["westerstraat"]],
-    "MB": [J["westerstraat"], (120230, 487530), (120210, 487480), (120180, 487310), J["rozengracht"]],
-    "MC": [J["rozengracht"], (120270, 487030), J["elandsgracht"]],
-    "MD": [J["elandsgracht"], (120430, 486640), (120465, 486510), (120490, 486440), (120575, 486345)],
-    "RW": [(119850, 487148), J["rozengracht"]],
-    "RE": [J["rozengracht"], (120660, 487466), (120690, 487474), (120815, 487467), (120890, 487415), (121000, 487390), (121160, 487373)],
-    "E": [(119930, 486728), J["elandsgracht"]],
-    "NM": [J["nassaukade"], J["marnixplein"]],
-    "FN": [J["plantsoen"], (120225, 488022), J["nassaukade"]],
-    "F": [(119850, 487262), (120135, 487950), (120152, 487995), J["plantsoen"]],
-    "NK": [(120130, 488625), (120390, 488375), (120410, 488280), (120395, 488215), J["nassaukade"]],
-    "W": [J["westerstraat"], (120425, 487880), (120550, 487915), (120790, 487985), (120898, 488016)],
-}
-# Pieces without tracks today.
-NO_TRACKS = {"W"}
-# Where a stop sign with the numbers of the lines stands. The other pieces lie in the mist.
-SIGNED = ("HP", "MB", "MC", "MD", "RE", "W")
-SIGN_NEAR = {"RE": (120590, 487437), "HP": (120520, 488275)}
+MARGIN = 0.006
 
 STEP = 4
 # Metres. A tram is 2.4 m wide; a little more keeps the colours readable from above.
@@ -60,7 +33,12 @@ PITCH = 3.9
 SMOOTH = 7
 # Closer to a junction than this, the curves of other lines blur the picture.
 JUNCTION_REACH = 32
-CORNER_TOLERANCE = 0.1
+# Between the lanes and the houses on both sides together. Lanes in a narrow street are thinner.
+SIDEWALK = 1.5
+THINNEST = 0.45
+# Steps in a degree. The page divides by the same number (src/data/trams.ts).
+STEPS = 400_000
+CORNER_TOLERANCE = 0.3
 
 
 def resample(line: LineString, step: float = STEP) -> np.ndarray:
@@ -135,41 +113,72 @@ def oriented(route: list[str], pieces: dict[str, np.ndarray]) -> list[tuple[str,
     return result
 
 
-def turns(way: list[tuple[str, bool]], pieces: dict[str, np.ndarray]) -> dict[str, float]:
-    """For each piece, on which side of it the line leaves: above 0 is the right side
-    of the piece's own direction. Lines that turn right belong on the right."""
-    sides = {name: 0.0 for name, _ in way}
-    far = 15  # points, so 60 m
-    for (a, a_back), (b, b_back) in zip(way, way[1:]):
-        first = pieces[a][::-1] if a_back else pieces[a]
-        second = pieces[b][::-1] if b_back else pieces[b]
-        into = first[-1] - first[max(0, len(first) - far)]
-        out = second[min(len(second) - 1, far)] - second[0]
-        right = into[1] * out[0] - into[0] * out[1]
-        amount = float(right / np.linalg.norm(into) / np.linalg.norm(out))
-        if abs(amount) < 0.4:
-            continue
-        sides[a] += -amount if a_back else amount
-        sides[b] += -amount if b_back else amount
-    return sides
+def heading(name: str, back: bool, pieces, leaving: bool) -> np.ndarray:
+    """The direction in which a piece is entered, or left at its end."""
+    points = pieces[name][::-1] if back else pieces[name]
+    far = min(len(points) - 1, 15)  # points, so 60 m
+    step = points[-1] - points[-1 - far] if leaving else points[far] - points[0]
+    return step / np.linalg.norm(step)
 
 
-def lanes(running: list[int], ways, sides, order, pieces) -> dict[tuple[int, str], float]:
-    """Metres to the right of the middle, for every run on every piece."""
+def side_at_end(a: list, i: int, b: list, j: int, pieces) -> tuple[str, float]:
+    """Follows two routes from a piece they share to where they part. Gives the last
+    piece they share, and how much further right the first one goes. 0 when they do not part."""
+    while i + 1 < len(a) and j + 1 < len(b) and a[i + 1] == b[j + 1]:
+        i, j = i + 1, j + 1
+    into = heading(*a[i], pieces, leaving=True)
+
+    def bend(way: list, at: int) -> float | None:
+        if at + 1 == len(way):
+            return None
+        out = heading(*way[at + 1], pieces, leaving=False)
+        return float(np.arctan2(into[1] * out[0] - into[0] * out[1], into @ out))
+
+    first, second = bend(a, i), bend(b, j)
+    # A line that ends here stays where it would have gone straight on.
+    return a[i][0], 0.0 if first == second else (first or 0.0) - (second or 0.0)
+
+
+def turned(way: list) -> list:
+    return [(name, not back) for name, back in reversed(way)]
+
+
+def compare(a: list, b: list, name: str, pieces) -> float:
+    """Above 0 when route a belongs further to the right on this piece than route b."""
+    a = next(way for way in (a, turned(a)) if (name, False) in way)
+    b = next(way for way in (b, turned(b)) if (name, False) in way)
+    ahead = side_at_end(a, a.index((name, False)), b, b.index((name, False)), pieces)
+    a, b = turned(a), turned(b)
+    end, right = side_at_end(a, a.index((name, True)), b, b.index((name, True)), pieces)
+    behind = (end, -right)
+    # Both ends can ask for something else. Always listening to the same one keeps
+    # two lines from changing places halfway.
+    parting = [found for found in sorted((ahead, behind)) if abs(found[1]) > 0.05]
+    return parting[0][1] if parting else 0.0
+
+
+def lanes(running: list[int], ways, order, pieces, room: dict[str, float]):
+    """For every run on every piece: metres to the right of the middle, and its width."""
+    here = defaultdict(list)
+    for i in running:
+        for name, _ in ways[i]:
+            here[name].append(i)
     result = {}
-    for name in pieces:
-        here = [i for i in running if any(piece == name for piece, _ in ways[i])]
-        here.sort(key=lambda i: (round(sides[i][name], 1), order[i]))
-        for lane, i in enumerate(here):
-            result[i, name] = (lane - (len(here) - 1) / 2) * PITCH
+    for name, runs in here.items():
+        runs.sort(key=lambda i: order[i])
+        runs.sort(key=cmp_to_key(lambda i, j: compare(ways[i], ways[j], name, pieces)))
+        pitch = PITCH * max(THINNEST, min(1, room.get(name, np.inf) / (len(runs) * PITCH)))
+        for lane, i in enumerate(runs):
+            offset = (lane - (len(runs) - 1) / 2) * pitch
+            result[i, name] = (round(offset, 2), round(RIBBON * pitch / PITCH, 2))
     return result
 
 
-def path(way, offsets: dict[str, float], pieces) -> np.ndarray:
-    """The middle of one line's own lane, along its whole route."""
+def path(way, offsets: list[float], pieces) -> np.ndarray:
+    """The middle of one line's own lane, along these pieces."""
     parts = []
-    for name, back in way:
-        moved = pieces[name] + normals(pieces[name]) * offsets[name]
+    for (name, back), offset in zip(way, offsets):
+        moved = pieces[name] + normals(pieces[name]) * offset
         parts.append(moved[::-1] if back else moved)
     for i in range(len(parts) - 1):
         # Leave room for the curve, or it would fold back on itself.
@@ -180,14 +189,39 @@ def path(way, offsets: dict[str, float], pieces) -> np.ndarray:
     return smooth(resample(LineString(np.vstack(parts))), SMOOTH)
 
 
-def to_lng_lat(points: np.ndarray) -> list[list[float]]:
+def piece_of_path(way, at: int, offsets: list[float], pieces) -> np.ndarray:
+    """The lane on one piece, with the curves to the pieces before and after it."""
+    first, last = max(0, at - 1), min(len(way), at + 2)
+    line = LineString(path(way[first:last], offsets[first:last], pieces))
+
+    def tip(i: int, last_one: bool) -> np.ndarray:
+        name, back = way[i]
+        return pieces[name][-1 if back != last_one else 0]
+
+    def joint(i: int) -> float:
+        """Where two pieces meet. Both take the same spot, so no gap shows between them."""
+        return line.project(Point((tip(i, True) + tip(i + 1, False)) / 2))
+
+    start = joint(at - 1) if first < at else 0
+    end = joint(at) if last > at + 1 else line.length
+    return shapely.get_coordinates(substring(line, start, end))
+
+
+def free_width(points: np.ndarray, houses: shapely.STRtree) -> float:
+    """Metres between the houses along a piece, where it is narrow."""
+    _, far = houses.query_nearest(shapely.points(points[2:-2]), return_distance=True, all_matches=False)
+    return float(np.percentile(far, 25)) * 2 - SIDEWALK
+
+
+def to_steps(points: np.ndarray) -> np.ndarray:
     lng, lat = TO_LNG_LAT.transform(points[:, 0], points[:, 1])
-    return [[round(x, 6), round(y, 6)] for x, y in zip(lng, lat)]
+    return np.round(np.column_stack([lng, lat]) * STEPS).astype(int)
 
 
-def line_geometry(points: np.ndarray) -> dict:
-    slim = shapely.get_coordinates(LineString(points).simplify(CORNER_TOLERANCE))
-    return {"type": "LineString", "coordinates": to_lng_lat(slim)}
+def packed(points: np.ndarray) -> list[int]:
+    """The first corner, and then the steps from each corner to the next."""
+    corners = to_steps(shapely.get_coordinates(LineString(points).simplify(CORNER_TOLERANCE)))
+    return np.diff(corners, axis=0, prepend=0).ravel().tolist()
 
 
 def colour_at(colours: dict, line: str, year: float) -> dict:
@@ -199,12 +233,11 @@ def colour_at(colours: dict, line: str, year: float) -> dict:
     return current
 
 
-def build(config: dict, pieces: dict[str, np.ndarray]) -> list[dict]:
+def build(config: dict, pieces: dict[str, np.ndarray], room: dict[str, float] | None = None) -> list[dict]:
     runs, colours = config["runs"], config["colours"]
     starts = [year_of(run["from"]) for run in runs]
     ends = [year_of(run["to"]) if run["to"] else None for run in runs]
     ways = [oriented(run["route"], pieces) for run in runs]
-    sides = [turns(way, pieces) for way in ways]
     names = list(dict.fromkeys(run["line"] for run in runs))
     order = [names.index(run["line"]) for run in runs]
     changes = sorted(
@@ -212,84 +245,79 @@ def build(config: dict, pieces: dict[str, np.ndarray]) -> list[dict]:
         | {year_of(c["from"]) for entries in colours.values() for c in entries if year_of(c["from"]) > min(starts)}
     )
 
-    features: list[dict] = []
-    # What is on the map now: key -> when it came.
+    # What is on the map now: key -> when it came. And all the times it was there.
     shown: dict[tuple, float] = {}
-
-    def close(key: tuple, until: float | None) -> None:
-        kind, *rest = key
-        since = {"from": shown[key], "to": until}
-        if kind == "sign":
-            piece, lines = rest
-            features.append(sign(piece, [json.loads(line) for line in lines], since, pieces))
-        else:
-            run, offsets, colour = rest
-            points = path(ways[run], dict(offsets), pieces)
-            features.append(ribbon(runs[run], json.loads(colour), points, since))
+    during = defaultdict(list)
 
     for year in changes:
         running = [i for i in range(len(runs)) if starts[i] <= year and (ends[i] is None or ends[i] > year)]
-        lane = lanes(running, ways, sides, order, pieces)
-        look = {i: colour_at(colours, runs[i]["line"], year) for i in running}
-        now = {
-            ("line", i, tuple((n, lane[i, n]) for n, _ in ways[i]), json.dumps(look[i])) for i in running
+        lane = lanes(running, ways, order, pieces, room or {})
+        # Tracks that wait for their trams to come back have no colour.
+        look = {
+            i: {"closed": True} if runs[i].get("closed") else colour_at(colours, runs[i]["line"], year)
+            for i in running
         }
+        now = set()
+        for i in running:
+            for at, (name, _) in enumerate(ways[i]):
+                # Only the neighbours matter for the curves, so the rest of a line can
+                # change without a new copy of this piece.
+                first, last = max(0, at - 1), at + 2
+                near = tuple(ways[i][first:last])
+                offsets = tuple(lane[i, n][0] for n, _ in near)
+                now.add(("line", runs[i]["line"], json.dumps(look[i]), lane[i, name][1], near, at - first, offsets))
         for piece in SIGNED:
             here = sorted((i for i in running if (i, piece) in lane), key=lambda i: order[i])
             if here:
                 now.add(("sign", piece, tuple(json.dumps({"line": runs[i]["line"], **look[i]}) for i in here)))
         for key in sorted(set(shown) - now, key=str):
-            close(key, year)
-            del shown[key]
+            during[key].append([shown.pop(key), year])
         for key in now:
             shown.setdefault(key, year)
-    for key in sorted(shown, key=str):
-        close(key, None)
+    for key, since in shown.items():
+        during[key].append([since, None])
 
-    features.sort(key=lambda f: f["properties"]["from"])
-    for number, feature in enumerate(features):
-        feature["properties"]["id"] = number
-    return features
-
-
-def ribbon(run: dict, colour: dict, points: np.ndarray, since: dict) -> dict:
-    # Tracks that wait for their trams to come back.
-    colour = {"closed": True} if run.get("closed") else colour
-    return {
-        "type": "Feature",
-        "properties": {"id": 0, "kind": "line", "line": run["line"], "width": RIBBON, **colour, **since},
-        "geometry": line_geometry(points),
-    }
+    # Copies of the same place next to each other make the file a quarter smaller to send.
+    features = [feature(key, times, pieces) for key, times in sorted(during.items(), key=str)]
+    return sorted(features, key=lambda f: (f["kind"], f.get("path", f.get("at"))[:2]))
 
 
-def sign(piece: str, lines: list[dict], since: dict, pieces) -> dict:
-    points = pieces[piece]
-    near = SIGN_NEAR.get(piece)
-    at = points[len(points) // 2]
-    if near:
-        at = points[np.argmin(np.linalg.norm(points - near, axis=1))]
-    return {
-        "type": "Feature",
-        "properties": {"id": 0, "kind": "sign", "lines": lines, **since},
-        "geometry": {"type": "Point", "coordinates": to_lng_lat(at[None])[0]},
-    }
+def feature(key: tuple, times: list, pieces) -> dict:
+    kind, *rest = key
+    if kind == "sign":
+        piece, lines = rest
+        points, near = pieces[piece], SIGNED[piece]
+        at = points[np.argmin(np.linalg.norm(points - near, axis=1))] if near else points[len(points) // 2]
+        return {
+            "kind": kind,
+            "piece": piece,
+            "lines": [json.loads(line) for line in lines],
+            "during": times,
+            "at": to_steps(at[None])[0].tolist(),
+        }
+    line, colour, width, way, at, offsets = rest
+    points = piece_of_path(way, at, list(offsets), pieces)
+    return {"kind": kind, "line": line, "width": width, **json.loads(colour), "during": times, "path": packed(points)}
 
 
 def main() -> None:
     config = json.loads((ROOT / "config/trams.json").read_text())
     west, south, east, north = json.loads((ROOT / "config/place.json").read_text())["bbox"]
     box = (west - MARGIN, south - MARGIN, east + MARGIN, north + MARGIN)
-    rails = shapely.union_all(
-        [to_grid(f["geometry"]) for f in fetch_ground("spoor", box) if f["properties"]["functie"] == "tram"]
-    )
+    rails = [to_grid(f["geometry"]) for f in fetch_ground("spoor", box) if f["properties"]["functie"] == "tram"]
+    roads = [to_grid(f["geometry"]) for f in fetch_roads(box)]
+    tracks = shapely.union_all(rails)
     pieces = {
-        name: resample(LineString(rough)) if name in NO_TRACKS else middle_of_tracks(rough, rails)
-        for name, rough in PIECES.items()
+        name: middle_of_tracks(rough, tracks) if name in TRACKS else resample(LineString(rough))
+        for name, rough in rough_pieces(rails, roads).items()
     }
-    features = build(config, pieces)
+    buildings = json.loads((ROOT / "public/data/buildings.geojson").read_text())["features"]
+    houses = shapely.STRtree([to_grid(b["geometry"]) for b in buildings])
+    room = {name: free_width(points, houses) for name, points in pieces.items()}
+    features = build(config, pieces, room)
     body = ",\n".join(json.dumps(f, ensure_ascii=False, separators=(",", ":")) for f in features)
-    target = ROOT / "public/data/trams.geojson"
-    target.write_text(f'{{"type":"FeatureCollection","features":[\n{body}\n]}}\n')
+    target = ROOT / "public/data/trams.json"
+    target.write_text(f"[\n{body}\n]\n")
     print(f"trams: {len(features)} features, {target.stat().st_size // 1024} kB")
 
 

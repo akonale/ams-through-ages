@@ -11,12 +11,20 @@ const SIGNS = 'tram-signs';
 /** Dark edge on both sides together, in metres. It keeps white and yellow visible on the street. */
 const EDGE = 0.8;
 /** Dash and gap of the broken lines, in line widths. */
-const DASHES: Partial<Record<string, number[]>> = { islands: [1, 1.6], closed: [4, 3] };
+const DASHES: Partial<Record<string, number[]>> = {
+  islands: [1, 1.6],
+  closed: [4, 3],
+};
 const SIGN_SCALE = 2;
 /** Smaller changes than this cannot be seen. */
 const VISIBLE_CHANGE = 0.02;
-/** Lines come and go faster than buildings rise: some routes lasted only a few months. */
-const FADE_SHARE = 0.3;
+/**
+ * Lines come and go much faster than buildings rise: some routes lasted only a few
+ * months, and a slow fade would show them on top of the next ones.
+ */
+const FADE_SHARE = 0.1;
+/** From further away the signs would hide the city. */
+const SIGNS_FROM_ZOOM = 14;
 
 /** Pixels in a metre at zoom 0, at the latitude of Amsterdam. */
 const PIXELS_PER_METRE = 512 / (40_075_017 * Math.cos((52.37 * Math.PI) / 180));
@@ -64,8 +72,9 @@ export function addTrams(map: Map, { features }: TramCollection, timing: TramTim
       layout: { 'line-join': 'round' },
       paint: {
         'line-color': ['get', 'color'],
-        'line-width': metres('width'),
-        'line-offset': metres('offset'),
+        // Nothing to draw for the lines of other years, and there are thousands.
+        'line-width': metres(['case', ['>', present, 0], ['get', 'width'], 0]),
+        'line-offset': metres(['get', 'offset']),
         'line-opacity': present,
         'line-opacity-transition': { duration: 0 },
         ...(DASHES[part] ? { 'line-dasharray': DASHES[part] } : {}),
@@ -77,14 +86,17 @@ export function addTrams(map: Map, { features }: TramCollection, timing: TramTim
   const things = [
     ...lines.map(({ properties }) => ({ source: LINES, ...properties })),
     ...signs.map(({ properties }) => ({ source: SIGNS, ...properties })),
-  ].map(({ source, id, from, to }) => ({
+  ].map(({ source, id, during }) => ({
     source,
     id,
-    at: createPresence(
-      { from, goingFrom: to, gone: to === null ? null : to - 1 },
-      timing.pacing,
-      timing.startYear,
-      timing.duration * FADE_SHARE,
+    at: during.map(([from, to]) =>
+      createPresence(
+        { from, goingFrom: to, gone: to === null ? null : to - 1 },
+        timing.pacing,
+        timing.startYear,
+        // A sign changes at once: two on one pole cannot be read.
+        source === SIGNS ? 0 : timing.duration * FADE_SHARE,
+      ),
     ),
     shown: 0,
   }));
@@ -93,7 +105,7 @@ export function addTrams(map: Map, { features }: TramCollection, timing: TramTim
     show(year) {
       const progress = timing.pacing.progressAt(year);
       for (const thing of things) {
-        const now = thing.at(progress);
+        const now = Math.max(...thing.at.map((presence) => presence(progress)));
         if (now === thing.shown) continue;
         // Always land exactly on 0 and 1, so nothing stays half there.
         if (Math.abs(now - thing.shown) < VISIBLE_CHANGE && now !== 0 && now !== 1) continue;
@@ -105,7 +117,9 @@ export function addTrams(map: Map, { features }: TramCollection, timing: TramTim
       for (const { properties } of signs) {
         const key = signKey(properties.lines);
         if (map.hasImage(key)) continue;
-        map.addImage(key, drawSign(properties.lines, SIGN_SCALE), { pixelRatio: SIGN_SCALE });
+        map.addImage(key, drawSign(properties.lines, SIGN_SCALE), {
+          pixelRatio: SIGN_SCALE,
+        });
       }
       map.addSource(SIGNS, {
         type: 'geojson',
@@ -123,6 +137,7 @@ export function addTrams(map: Map, { features }: TramCollection, timing: TramTim
         id: SIGNS,
         type: 'symbol',
         source: SIGNS,
+        minzoom: SIGNS_FROM_ZOOM,
         layout: {
           'icon-image': ['get', 'image'],
           'icon-anchor': 'bottom',
@@ -131,7 +146,10 @@ export function addTrams(map: Map, { features }: TramCollection, timing: TramTim
           'icon-allow-overlap': true,
           'icon-ignore-placement': true,
         },
-        paint: { 'icon-opacity': present, 'icon-opacity-transition': { duration: 0 } },
+        paint: {
+          'icon-opacity': present,
+          'icon-opacity-transition': { duration: 0 },
+        },
       });
     },
   };
@@ -139,10 +157,21 @@ export function addTrams(map: Map, { features }: TramCollection, timing: TramTim
 
 function toStripes({ properties, geometry }: Feature<LineString, TramLineProps>): Feature[] {
   const { id, width, islands, closed } = properties;
-  const part = (name: string, color: string, share: number, offset: number, extra = 0): Feature => ({
+  const part = (
+    name: string,
+    color: string,
+    share: number,
+    offset: number,
+    extra = 0,
+  ): Feature => ({
     type: 'Feature',
     id,
-    properties: { part: name, color, width: share * width + extra, offset: offset * width },
+    properties: {
+      part: name,
+      color,
+      width: share * width + extra,
+      offset: offset * width,
+    },
     geometry,
   });
   if (closed) return [part('closed', NO_LINE_COLOR, 0.3, 0)];
@@ -155,9 +184,9 @@ function toStripes({ properties, geometry }: Feature<LineString, TramLineProps>)
   ];
 }
 
-/** A property in metres, as pixels at any zoom. */
-function metres(property: string): ExpressionSpecification {
-  const at = (zoom: number) => ['*', ['get', property], PIXELS_PER_METRE * 2 ** zoom];
+/** A number of metres, as pixels at any zoom. */
+function metres(value: ExpressionSpecification): ExpressionSpecification {
+  const at = (zoom: number) => ['*', value, PIXELS_PER_METRE * 2 ** zoom];
   return [
     'interpolate',
     ['exponential', 2],
