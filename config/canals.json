@@ -17,6 +17,9 @@
     "vijzelgracht": { "title": "Vijzelgracht, Wikipedia", "url": "https://en.wikipedia.org/wiki/Vijzelgracht" },
     "martelaarsgracht": { "title": "Martelaarsgracht, Wikipedia", "url": "https://en.wikipedia.org/wiki/Martelaarsgracht" },
     "station": { "title": "Amsterdam Centraal station, Wikipedia", "url": "https://en.wikipedia.org/wiki/Amsterdam_Centraal_station" },
+    "museumplein": { "title": "Museumplein, Wikipedia", "url": "https://en.wikipedia.org/wiki/Museumplein" },
+    "hooftstraat": { "title": "P.C. Hooftstraat, Wikipedia", "url": "https://en.wikipedia.org/wiki/P.C._Hooftstraat" },
+    "noord": { "title": "Amsterdam-Noord, Wikipedia", "url": "https://en.wikipedia.org/wiki/Amsterdam-Noord" },
     "goudsbloemgracht": { "title": "Goudsbloemgracht, Wikipedia", "url": "https://en.wikipedia.org/wiki/Goudsbloemgracht" }
   },
   "today": [
@@ -35,7 +38,8 @@
     { "name": "Doorvaart", "dug": 1865, "dugEstimated": true, "dugSource": "wall" },
     { "name": "Keizersgracht", "dug": 1616, "dugEstimated": false, "dugSource": "kannegieter" },
     { "name": "Singel", "dug": 1480, "dugEstimated": true, "dugSource": "canals" },
-    { "name": "Reguliersgracht", "dug": 1658, "dugEstimated": true, "dugSource": "reguliersgracht" }
+    { "name": "Reguliersgracht", "dug": 1658, "dugEstimated": true, "dugSource": "reguliersgracht" },
+    { "name": "Noordhollandsch Kanaal", "dug": 1824, "dugEstimated": false, "dugSource": "noord" }
   ],
   "filled": [
     { "name": "Palmgracht", "street": "Palmgracht", "dug": 1612, "dugEstimated": true, "dugSource": "jordaan", "filled": 1895, "filledUntil": 1895, "filledSource": "demping" },
@@ -58,9 +62,14 @@
   "land": [
     { "name": "Stationseiland", "at": [4.9003, 52.3791], "made": 1882, "madeUntil": 1884, "source": "station" }
   ],
+  "ponds": [
+    { "name": "Museumplein pond", "at": [4.8835, 52.3587], "dug": 1999, "dugEstimated": true, "dugSource": "museumplein" }
+  ],
   "zones": [
     { "id": "west", "neighbourhoods": ["WK0363AA", "WK0363AB", "WK0363AC"], "until": "Herengracht", "laidOut": 1612, "source": "jordaan" },
-    { "id": "south", "neighbourhoods": ["WK0363AG", "WK0363AH", "WK0363AJ"], "laidOut": 1658, "source": "vijzelgracht", "canals": { "dug": 1658, "dugEstimated": true, "dugSource": "keizersgracht" } }
+    { "id": "south", "neighbourhoods": ["WK0363AG", "WK0363AH", "WK0363AJ"], "laidOut": 1658, "source": "vijzelgracht", "canals": { "dug": 1658, "dugEstimated": true, "dugSource": "keizersgracht" } },
+    { "id": "museum", "neighbourhoods": ["museum"], "laidOut": 1872, "source": "hooftstraat" },
+    { "id": "noord", "neighbourhoods": ["noord"], "laidOut": 1877, "source": "noord" }
   ],
   "moats": [
     { "name": "Buitensingel", "canal": "Singelgracht", "zone": "west", "dug": 1613, "filled": 1870, "filledEstimated": false, "width": 60, "source": "wall" },

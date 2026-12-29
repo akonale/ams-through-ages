@@ -29,7 +29,7 @@ export async function createMap(
     container,
     style,
     ...place.camera,
-    center: area.outline(0)[0]!,
+    center: area.edges[0]![0]!,
     zoom: FARTHEST_ZOOM,
     // The middle of the screen stays among the buildings. The usual 'maxBounds'
     // is a north-up box, and a diagonal neighbourhood leaves its corners empty.

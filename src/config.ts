@@ -17,7 +17,7 @@ export interface PlaceConfig {
 }
 
 /** The one place to change when switching neighbourhood: config/place.json. */
-export const PLACE = place as PlaceConfig;
+export const PLACE = place as unknown as PlaceConfig;
 
 export const END_YEAR = new Date().getFullYear();
 export const PLAY_SECONDS = 60;

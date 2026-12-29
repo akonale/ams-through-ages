@@ -17,7 +17,7 @@ from urllib.parse import urlencode
 
 import numpy as np
 from pyproj import Transformer
-from shapely.geometry import shape
+from shapely.geometry import box, shape
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
@@ -39,6 +39,7 @@ PARALLEL = 4
 ROADS = "https://api.pdok.nl/rws/nationaal-wegenbestand-wegen/ogc/v1/collections/wegvakken/items"
 
 TO_DUTCH_GRID = Transformer.from_crs("EPSG:4326", "EPSG:28992", always_xy=True)
+TO_LNG_LAT = Transformer.from_crs("EPSG:28992", "EPSG:4326", always_xy=True)
 
 
 def get_json(url: str) -> dict:
@@ -105,8 +106,9 @@ def fetch_neighbourhoods(codes: list[str], bbox) -> dict[str, BaseGeometry]:
 
 
 def fetch_boundary(place: dict) -> BaseGeometry:
-    """The outside of all neighbourhoods in config/place.json together."""
-    return unary_union(list(fetch_neighbourhoods(place["neighbourhoods"], place["bbox"]).values()))
+    """All neighbourhoods and the extra pieces ("also") in config/place.json together."""
+    pieces = [box(*piece["bbox"]) for piece in place["also"]]
+    return unary_union([*fetch_neighbourhoods(place["neighbourhoods"], place["bbox"]).values(), *pieces])
 
 
 def fetch_buildings(bbox) -> list[dict]:
