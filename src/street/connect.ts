@@ -90,6 +90,9 @@ export function connectStreet(map: MapLibreMap, clock: Clock, options: StreetOpt
         // What stands around the building decides from where it can be seen.
         map.easeTo({ center: target.at, duration: reducedMotion ? 0 : 600 });
         await scene.ready(projection.toLocal(target.at), SEARCH_REACH);
+        // The shape of the screen decides how high the visitor has to look.
+        const { clientWidth, clientHeight } = map.getContainer();
+        scene.resize(clientWidth, clientHeight, find('controls').offsetHeight);
       }
       const view = target
         ? (scene.viewOf(target.id, walk) ?? viewOf(projection.toLocal(target.at), index, walk))

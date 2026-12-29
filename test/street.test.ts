@@ -114,7 +114,9 @@ describe('standing in the street', () => {
     const tower = {
       corners: [[95, 95], [105, 95], [105, 105], [95, 105]] as [number, number][],
       middle: [100, 100] as [number, number],
+      peak: [100, 100] as [number, number],
       top: 40,
+      roomAbove: 0.4,
     };
     const view = findViewpoint(tower, open, {
       visible: ([, y]) => (y < 80 ? 1 : 0),

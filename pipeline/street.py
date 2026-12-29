@@ -18,7 +18,7 @@ from pathlib import Path
 
 import numpy as np
 import shapely
-from shapely.geometry import LineString, Polygon, box
+from shapely.geometry import box, LineString, MultiPolygon, Polygon
 from shapely.geometry import shape as to_geometry
 from shapely.ops import unary_union
 
@@ -106,7 +106,7 @@ def collect_ground(bbox, area) -> dict[str, shapely.Geometry]:
 
 def tidy(geometry, area):
     cut = shapely.set_precision(geometry.intersection(area), 0.01)
-    return shapely.multipolygons([p for p in polygons(cut) if p.area > 0.05])
+    return MultiPolygon([p for p in polygons(cut) if p.area > 0.05])
 
 
 def ground_kind(collection: str, use: str, surface: str) -> str:

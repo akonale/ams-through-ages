@@ -26,7 +26,7 @@ import { fetchUnzipped } from '../data/unzip';
 import { readCell, type Cell, type StreetBuilding } from './cell';
 import { buildCanal, openToCanals, type CanalMesh } from './canal-meshes';
 import { pavedAt } from './laid-out';
-import { findViewpoint } from './viewpoint';
+import { distance, findViewpoint } from './viewpoint';
 import { isInside, type OldCanal, type OldCanals } from './old-canals';
 import { buildEdges, buildGround, buildHouses, LEVEL, markLaidOut, startOf } from './geometry';
 import {
@@ -105,6 +105,7 @@ export class StreetScene {
     leaf: createLeafMaterial(createTreeTexture()),
   };
   private readonly treeShapes = [11, 23, 42].map(createTreeGeometry);
+  private readonly loads = new Set<Promise<unknown>>();
   private readonly cells = new Map<string, LoadedCell | 'loading' | 'failed'>();
   private readonly available: Set<string>;
   private readonly canals: CanalMesh[];
@@ -260,19 +261,33 @@ export class StreetScene {
     const position = home.houses.geometry.getAttribute('position');
     const look = home.houses.geometry.getAttribute('look');
     const corners: Spot[] = [];
+    const all: { spot: Spot; height: number }[] = [];
     for (let i = 0; i < look.count; i++) {
-      if (look.getW(i) !== number || look.getX(i) < 0 || position.getY(i) > 1) continue;
-      corners.push([
+      if (look.getW(i) !== number) continue;
+      const height = position.getY(i);
+      const spot: Spot = [
         home.group.position.x + position.getX(i),
         -home.group.position.z - position.getZ(i),
-      ]);
+      ];
+      all.push({ spot, height });
+      if (look.getX(i) >= 0 && height <= 1) corners.push(spot);
     }
     if (corners.length === 0) return null;
-    const middle: Spot = [0, 1].map((axis) => {
-      const along = corners.map((corner) => corner[axis]!);
-      return (Math.min(...along) + Math.max(...along)) / 2;
-    }) as Spot;
-    const { top } = home.cell.buildings[number]!;
+    const middle = middleOf(corners);
+    all.sort((a, b) => b.height - a.height);
+    const { spot: summit, height: top } = all[0]!;
+    // The middle of the tower, if there is one, and not a corner of its roof.
+    const peak = middleOf(
+      all
+        .filter(({ height, spot }) => height > top * 0.85 && distance(spot, summit) < 12)
+        .map(({ spot }) => spot),
+    );
+    const roof = all[Math.floor(all.length / 2)]!.height;
+
+    // The time controls push the middle of the view up. Some sky above the top looks better.
+    const half = Math.tan((this.camera.fov * Math.PI) / 360);
+    const free = 1 - this.covered / this.renderer.getSize(new Vector2()).y;
+    const roomAbove = Math.atan(half * free * 0.85);
 
     const trees = this.loadedCells().flatMap(({ cell, group }) =>
       Array.from({ length: cell.trees.length / 2 }, (_, i): Spot => [
@@ -280,9 +295,11 @@ export class StreetScene {
         -group.position.z + cell.trees[i * 2 + 1]! / 100,
       ]),
     );
+    // Nothing may have been drawn yet, and until then the squares do not know their place.
+    this.scene.updateMatrixWorld();
     const eye = new Vector3();
     const aim = new Vector3();
-    return findViewpoint({ corners, middle, top }, walk, {
+    return findViewpoint({ corners, middle, peak, top, roomAbove }, walk, {
       visible: ([east, north]) => {
         eye.set(east, EYE_HEIGHT, -north);
         const away = Math.hypot(middle[0] - east, middle[1] - north) || 1;
@@ -291,19 +308,16 @@ export class StreetScene {
         const wide = Math.max(
           ...corners.map(([x, y]) => (x - middle[0]) * side[0] + (y - middle[1]) * side[1]),
         );
-        const points = [
-          [0, 0.4],
-          [0, 0.75],
-          [-0.6, 0.35],
-          [0.6, 0.35],
-        ] as const;
-        const seen = points.filter(([across, up]) => {
-          aim.set(
-            middle[0] + side[0] * wide * across,
-            Math.max(2, top * up),
-            -(middle[1] + side[1] * wide * across),
-          );
-          this.raycaster.set(eye, aim.sub(eye).normalize());
+        const points: [Spot, number][] = [
+          [peak, top * 0.85],
+          [peak, top * 0.5],
+          ...[-0.6, 0, 0.6].map((across): [Spot, number] => [
+            [middle[0] + side[0] * wide * across, middle[1] + side[1] * wide * across],
+            Math.max(2, roof * 0.6),
+          ]),
+        ];
+        const seen = points.filter(([[x, y], height]) => {
+          this.raycaster.set(eye, aim.set(x, height, -y).sub(eye).normalize());
           return this.firstBuilding(MIST_END, id)?.id === id;
         });
         return seen.length / points.length;
@@ -313,7 +327,9 @@ export class StreetScene {
         const [dx, dy] = [(to[0] - from[0]) / length, (to[1] - from[1]) / length];
         return trees.filter(([x, y]) => {
           const along = (x - from[0]) * dx + (y - from[1]) * dy;
-          return along > 0 && along < length && Math.abs((x - from[0]) * dy - (y - from[1]) * dx) < 2.5;
+          const beside = Math.abs((x - from[0]) * dy - (y - from[1]) * dx);
+          // A tree close by hides much more than its own width.
+          return along > 0 && along < length && beside < Math.max(2.5, along < 16 ? along * 0.5 : 0);
         }).length;
       },
     });
@@ -321,7 +337,9 @@ export class StreetScene {
 
   /** Waits until the squares right around a place are there. */
   async ready(spot: Spot, reach = 60): Promise<void> {
-    await this.loadAround(spot, reach);
+    void this.loadAround(spot, reach);
+    // Some of them may have been on their way already.
+    await Promise.all(this.loads);
   }
 
   /** Draws when something changed. Moving water always asks for a next frame. */
@@ -382,12 +400,15 @@ export class StreetScene {
     wanted.sort((a, b) => a.distance - b.distance);
     for (const { key } of wanted) this.cells.set(key, 'loading');
     const queue = wanted.map(({ key }) => key);
-    await Promise.all(
+    const load = Promise.all(
       Array.from({ length: LOADS_AT_ONCE }, async () => {
         for (let key = queue.shift(); key; key = queue.shift()) await this.loadCell(key);
       }),
     );
-    this.dropFar(this.view.spot);
+    this.loads.add(load);
+    await load;
+    this.loads.delete(load);
+    this.dropFar([east, north]);
   }
 
   private async loadCell(key: string): Promise<void> {
@@ -565,4 +586,11 @@ export class StreetScene {
     const { width, height } = this.canvas.getBoundingClientRect();
     if (width && height) this.resize(width, height);
   }
+}
+
+function middleOf(spots: Spot[]): Spot {
+  return [0, 1].map((axis) => {
+    const along = spots.map((spot) => spot[axis]!);
+    return (Math.min(...along) + Math.max(...along)) / 2;
+  }) as Spot;
 }

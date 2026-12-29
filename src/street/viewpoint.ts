@@ -6,13 +6,17 @@ export interface Sight {
   /** Corners of its walls on the ground. */
   corners: Spot[];
   middle: Spot;
+  /** Where it is highest: the tower of a church. */
+  peak: Spot;
   top: number;
+  /** How far above the middle of the view its top may be, as an angle. */
+  roomAbove: number;
 }
 
 export interface Surroundings {
   /** Share of the building that can be seen from a place, from 0 to 1. */
   visible(from: Spot): number;
-  /** Trees between a place and the middle of the building. */
+  /** Trees between a place and the top of the building. */
   treesBetween(from: Spot, to: Spot): number;
 }
 
@@ -25,9 +29,12 @@ const HIGHEST_PITCH = 0.55;
 
 /** The place on a public street from which a building fits best in view. */
 export function findViewpoint(sight: Sight, walk: WalkMap, around: Surroundings): View | null {
-  const { corners, middle, top } = sight;
+  const { corners, middle, peak, top } = sight;
   const across = Math.max(...corners.map((c) => 2 * distance(c, middle)));
-  const wanted = Math.min(FURTHEST, Math.max(NEAREST, top * 0.9, across * 0.45));
+  // Far enough from the walls to see its width, and from the tower to see its top.
+  const fromWalls = Math.min(FURTHEST, Math.max(NEAREST, across * 0.45));
+  const fromPeak = Math.min(FURTHEST, Math.max(NEAREST, top * 0.95));
+  const wanted = Math.max(fromWalls, fromPeak);
 
   const [west, south, east, north] = corners.reduce(
     ([w, s, e, n], [x, y]) => [Math.min(w, x), Math.min(s, y), Math.max(e, x), Math.max(n, y)],
@@ -41,7 +48,10 @@ export function findViewpoint(sight: Sight, walk: WalkMap, around: Surroundings)
       const spot: Spot = [x, y];
       if (!walk.canStand(spot)) continue;
       const away = Math.min(...corners.map((corner) => distance(corner, spot)));
-      const off = Math.abs(away - wanted) / wanted;
+      const toPeak = distance(peak, spot);
+      const short = Math.max(0, 1 - away / fromWalls, 1 - toPeak / fromPeak);
+      const far = Math.max(0, Math.min(away - fromWalls, toPeak - fromPeak)) / wanted;
+      const off = short + far;
       if (off < 0.9) places.push({ spot, off });
     }
   }
@@ -61,22 +71,26 @@ export function findViewpoint(sight: Sight, walk: WalkMap, around: Surroundings)
   for (const { spot, off } of tries) {
     const seen = around.visible(spot);
     if (seen === 0) continue;
-    const trees = Math.min(3, around.treesBetween(spot, middle));
+    const trees = Math.min(3, around.treesBetween(spot, peak));
     const score = seen - off * 0.4 - trees * 0.12;
     if (!best || score > best.score) best = { spot, score };
   }
   return best && lookAt(best.spot, sight);
 }
 
-function lookAt(spot: Spot, { corners, middle, top }: Sight): View {
-  const away = Math.min(...corners.map((corner) => distance(corner, spot)));
+function lookAt(spot: Spot, { corners, middle, peak, top, roomAbove }: Sight): View {
+  // A tower draws the eye, a wide front is best seen from its middle.
+  const wide = Math.max(...corners.map((corner) => distance(corner, middle)));
+  const towards = Math.min(1, top / wide / 3);
+  const aim = [0, 1].map((axis) => middle[axis]! + (peak[axis]! - middle[axis]!) * towards) as Spot;
+  const steepest = Math.atan2(top - EYE, Math.max(3, distance(peak, spot)));
   return {
     spot,
-    heading: Math.atan2(middle[0] - spot[0], middle[1] - spot[1]),
-    pitch: Math.min(HIGHEST_PITCH, Math.max(0.08, Math.atan2(top * 0.5 - EYE, away + 2))),
+    heading: Math.atan2(aim[0] - spot[0], aim[1] - spot[1]),
+    pitch: Math.min(HIGHEST_PITCH, Math.max(0.08, steepest - roomAbove)),
   };
 }
 
-function distance([ax, ay]: Spot, [bx, by]: Spot): number {
+export function distance([ax, ay]: Spot, [bx, by]: Spot): number {
   return Math.hypot(ax - bx, ay - by);
 }
