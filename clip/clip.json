@@ -1,0 +1,43 @@
+{
+  "fps": 30,
+  "quality": 28,
+  "seconds": { "before": 0.6, "playing": 8.6, "settle": 0.6, "dive": 1.6, "street": 5, "rise": 1.8, "after": 1.8 },
+  "camera": {
+    "start": [4.8862, 52.3744],
+    "startZoom": 17,
+    "startBearing": -62,
+    "endBearing": 18,
+    "pitch": 56
+  },
+  "walk": {
+    "lookAhead": 28,
+    "tilt": 5,
+    "route": [
+      [4.8954, 52.37215, 58],
+      [4.8946, 52.37243, 36],
+      [4.894, 52.37262, 23],
+      [4.8934, 52.3727, 9],
+      [4.8927, 52.3731, 4],
+      [4.89205, 52.37355, 3],
+      [4.8915, 52.3736, 3],
+      [4.89088, 52.37367, 4],
+      [4.89105, 52.37399, 7],
+      [4.89136, 52.37437, 14]
+    ]
+  },
+  "shapes": {
+    "tall": { "size": [1080, 1350], "unit": 2, "margins": [0.19, -0.06, 0.18, 0.02] },
+    "wide": { "size": [1920, 1080], "unit": 1.8, "margins": [0.15, 0.02, 0.03, 0.16] }
+  },
+  "names": [
+    "Westerkerk", "Anne Frank House", "Royal Palace", "Oude Kerk", "Centraal Station", "Rembrandt House",
+    "Carré", "NEMO Museum", "Rijksmuseum", "Van Gogh Museum", "Concertgebouw", "Eye Filmmuseum"
+  ],
+  "words": {
+    "title": "Amsterdam",
+    "subtitle": "A journey through time",
+    "invitation": "Explore it yourself",
+    "address": "akonale.github.io/ams-through-ages",
+    "credits": "© OpenStreetMap contributors, OpenMapTiles, OpenFreeMap · © 3DBAG by tudelft3d and 3DGI (CC BY 4.0) · BAG, BGT / Kadaster · CBS"
+  }
+}

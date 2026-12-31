@@ -1,0 +1,137 @@
+/* The clip shows only the city, the year and a few words. --u grows with the picture. */
+#controls,
+#events,
+#stage > header,
+#stage .icon-button,
+#map .maplibregl-control-container {
+  display: none !important;
+}
+
+#stage::before {
+  height: 24% !important;
+  background: linear-gradient(var(--panel) 45%, rgb(243 232 205 / 75%) 65%, transparent) !important;
+  opacity: 1 !important;
+}
+
+#clip-street {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+#clip {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  /* 1 down in the street, where white letters on the picture replace ink on paper. */
+  --street: 0;
+  --letters: color-mix(in srgb, white calc(var(--street) * 100%), var(--ink));
+  --small-letters: color-mix(in srgb, white calc(var(--street) * 100%), var(--ink-soft));
+  --glow: color-mix(in srgb, rgb(30 20 25 / 70%) calc(var(--street) * 100%), var(--panel));
+  color: var(--letters);
+  pointer-events: none;
+}
+
+#clip::before {
+  opacity: calc(1 - var(--street));
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 0;
+  height: 30%;
+  background: linear-gradient(transparent, rgb(243 232 205 / 80%) 55%, var(--panel));
+  content: '';
+}
+
+/* A wide picture has the city between the year and the address, so only the corner fades. */
+@media (min-aspect-ratio: 1) {
+  #clip::before {
+    right: 58%;
+    height: 48%;
+    background: radial-gradient(farthest-side at 0% 100%, var(--panel) 35%, rgb(243 232 205 / 70%) 65%, transparent);
+  }
+}
+
+#clip .bottom,
+#clip .end,
+#clip .credits {
+  text-shadow: 0 0 10px var(--glow), 0 0 6px var(--glow), 0 0 3px var(--glow);
+}
+
+#clip > div {
+  position: absolute;
+  right: calc(20 * var(--u));
+  left: calc(20 * var(--u));
+}
+
+#clip b {
+  display: block;
+  font-family: var(--display);
+  font-weight: 400;
+  line-height: 1;
+}
+
+#clip .top {
+  opacity: calc(1 - var(--street));
+  top: calc(18 * var(--u));
+  font-size: calc(17 * var(--u));
+}
+
+#clip .top b {
+  margin-bottom: calc(5 * var(--u));
+  font-size: calc(44 * var(--u));
+}
+
+#clip .bottom {
+  bottom: calc(26 * var(--u));
+}
+
+#clip .year {
+  font-size: calc(92 * var(--u));
+  font-family: var(--display);
+  font-variant-numeric: lining-nums tabular-nums;
+  line-height: 0.85;
+}
+
+#clip .count {
+  margin-top: calc(6 * var(--u));
+  color: var(--small-letters);
+  font-size: calc(19 * var(--u));
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+#clip .end {
+  bottom: calc(27 * var(--u));
+  text-align: right;
+  color: var(--small-letters);
+  font-size: calc(17 * var(--u));
+}
+
+#clip .end b {
+  margin-top: calc(3 * var(--u));
+  color: var(--letters);
+  font-size: calc(20 * var(--u));
+}
+
+#clip .credits {
+  bottom: calc(8 * var(--u));
+  color: var(--small-letters);
+  font-size: calc(8 * var(--u));
+  line-height: 1.2;
+}
+
+/* Readable on a phone, where the clip is a third of its size. */
+.place-name {
+  padding: 4px 14px 6px;
+  border-width: 2px;
+  font-size: 30px;
+}
+
+.place-name.left-out {
+  display: none;
+}
+
+.place-name::before {
+  width: 2px;
+}

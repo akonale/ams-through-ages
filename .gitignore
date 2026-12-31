@@ -7,3 +7,4 @@ dist
 pipeline/cache/
 __pycache__/
 .venv/
+clip/out/

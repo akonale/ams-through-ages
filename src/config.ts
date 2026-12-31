@@ -19,7 +19,8 @@ export interface PlaceConfig {
 export const PLACE = place as unknown as PlaceConfig;
 
 export const END_YEAR = new Date().getFullYear();
-export const PLAY_SECONDS = 60;
+/** The launch clip plays faster, see clip/record.mjs. */
+export const PLAY_SECONDS = Number(import.meta.env.VITE_PLAY_SECONDS) || 60;
 /** How long a building takes to reach full height during playback. */
 export const RISE_SECONDS = 1.5;
 /** The clock runs a little past today, so the newest buildings can finish rising. */

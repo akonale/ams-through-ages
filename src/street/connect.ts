@@ -244,7 +244,7 @@ async function loadIndex(dataUrl: string): Promise<StreetIndex> {
   return (await response.json()) as StreetIndex;
 }
 
-async function loadStreet(
+export async function loadStreet(
   dataUrl: string,
   canals: CanalCollection | null,
   fields: FieldCollection | null,

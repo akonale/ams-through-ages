@@ -219,6 +219,14 @@ async function start(): Promise<void> {
     bearing: PLACE.camera.bearing,
   });
   connectMute(new Sound(clock, score, { pacing, playSeconds: PLAY_SECONDS, muted: readMuted() }));
+
+  // Lets clip/record.mjs film the page frame by frame. Left out of the published page.
+  if (import.meta.env.MODE === 'clip') {
+    const { loadStreet } = await import('./street/connect');
+    const starts = dated.map(({ id, year }) => riseStart(id, year));
+    const streets = loadStreet(STREET_URL, oldCity?.canals ?? null, oldCity?.fields ?? null, rising, END_YEAR);
+    Object.assign(window, { clip: { map, area, clock, pacing, score, starts, buildings, street: () => streets } });
+  }
 }
 
 start().catch((error: unknown) => {
