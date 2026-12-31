@@ -34,6 +34,13 @@ describe('page about how it was made', () => {
     }
   });
 
+  it('tells visitors that visits are counted, on both pages', () => {
+    const counter = 'data-goatcounter="https://ams-through-ages.goatcounter.com/count"';
+    expect(readFileSync('index.html', 'utf8')).toContain(counter);
+    expect(page).toContain(counter);
+    expect(page).toContain('Counting visits');
+  });
+
   it('refuses a number it does not know', () => {
     expect(page).not.toContain('{{');
     expect(() => fillMadePage('{{towers}}')).toThrow('towers');
